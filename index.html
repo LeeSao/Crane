@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>吊臂计算（离线版）</title>
+
+<!-- iOS 添加到主屏幕 -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="吊臂计算">
+<meta name="theme-color" content="#f2f4f8">
+<link rel="apple-touch-icon" href="./main.png">
+
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #f2f4f8; color: #222;
+  }
+  .card {
+    background: #fff; border-radius: 12px; padding: 14px;
+    margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.06);
+  }
+  .topbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .topbar h1 { font-size: 17px; color: #1f6fff; margin: 0 8px 0 0; white-space: nowrap; }
+  select {
+    font-size: 14px; padding: 8px 10px; border: 1px solid #d7dbe3;
+    border-radius: 8px; background: #fff; flex: 1; min-width: 120px;
+  }
+  .main-layout { display: flex; flex-direction: column; gap: 12px; }
+  .diagram-box {
+    background: #fff; border: 1px solid #eef0f4; border-radius: 10px;
+    padding: 8px; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; min-height: 220px;
+  }
+  .diagram-box img {
+    max-width: 100%; max-height: 300px; object-fit: contain; display: block;
+  }
+  .diagram-tag { font-size: 12px; color: #888; margin-top: 6px; }
+  .result { background: #eef5ff; border-radius: 10px; padding: 12px; }
+  .result h3 { margin: 0 0 10px; font-size: 15px; color: #1f6fff; }
+  .res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; }
+  .res-item b { color: #1f6fff; font-size: 15px; margin-left: 4px; }
+  .fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  .field label { display: block; font-size: 13px; color: #333; margin-bottom: 4px; font-weight: 600; }
+  .input-wrap { display: flex; align-items: center; gap: 6px; }
+  input[type=text], input[type=number] {
+    font-size: 14px; padding: 8px 10px; border: 1px solid #d7dbe3;
+    border-radius: 8px; background: #fff; width: 100%;
+  }
+  .input-wrap span { font-size: 13px; color: #666; white-space: nowrap; }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; }
+  .check input { width: auto; }
+  .btns { display: flex; gap: 10px; margin-top: 14px; }
+  button {
+    flex: 1; padding: 11px; border: none; border-radius: 8px;
+    font-size: 15px; font-weight: 600; cursor: pointer;
+  }
+  .reset { background: #fff; border: 1px solid #999; color: #333; }
+  .calc { background: #ff6a00; color: #fff; }
+  @media(min-width:760px){
+    .main-layout { flex-direction: row; align-items: flex-start; }
+    .left { flex: 1.2; }
+    .right { flex: 1; }
+    .fields { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="card">
+  <div class="topbar">
+    <h1>吊臂计算</h1>
+    <select id="machine"><option>汽车起重机</option></select>
+    <select id="boomType">
+      <option value="main">主臂工况</option>
+      <option value="jib">固定副臂工况</option>
+    </select>
+    <select id="calcType">
+      <option value="length">计算臂长</option>
+      <option value="radius">计算幅度</option>
+      <option value="height">计算高度</option>
+    </select>
+  </div>
+</div>
+
+<div class="main-layout">
+  <div class="left">
+    <div class="diagram-box card" style="margin-bottom:12px">
+      <img id="diagramImg" src="./main.png" alt="工况示意图">
+      <div class="diagram-tag" id="diagramTag">图一：主臂工况示意图</div>
+    </div>
+
+    <div class="result card" style="margin-bottom:0">
+      <h3>计算结果</h3>
+      <div class="res-grid" id="results"></div>
+    </div>
+  </div>
+
+  <div class="right card">
+    <div id="heightSubWrap" class="field" style="margin-bottom:10px; display:none;">
+      <select id="heightSub">
+        <option value="knownLR">已知臂长幅度求高度</option>
+      </select>
+    </div>
+
+    <div class="fields" id="fields"></div>
+
+    <div class="btns">
+      <button class="reset" onclick="resetInputs()">重置</button>
+      <button class="calc" onclick="calculate()">开始计算</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const rad = d => d * Math.PI / 180;
+const deg = r => r * 180 / Math.PI;
+const f2 = x => (isFinite(x) ? x.toFixed(2) : '--');
+
+// 默认全部清空
+let state = {
+  X: '', Y: '', D: '', C: '', H: '',
+  marginChecked: false, margin: '',
+  L: '', F: '', beta: ''
+};
+
+function getMode() {
+  return {
+    boom: $('boomType').value,
+    calc: $('calcType').value
+  };
+}
+
+// 图一主臂，图二副臂
+function updateDiagram() {
+  const boom = $('boomType').value;
+  const img = $('diagramImg');
+  const tag = $('diagramTag');
+
+  if (boom === 'main') {
+    img.src = './main.png';
+    tag.textContent = '图一：主臂工况示意图';
+  } else {
+    img.src = './jib.png';
+    tag.textContent = '图二：固定副臂工况示意图';
+  }
+}
+
+function buildFields() {
+  const { boom, calc } = getMode();
+  const box = $('fields');
+  let html = '';
+
+  const add = (key, label, unit, value) => {
+    html += `<div class="field">
+      <label>${key}:${label}</label>
+      <div class="input-wrap">
+        <input id="in_${key}" inputmode="decimal" placeholder="请输入" value="${value ?? ''}">
+        <span>${unit}</span>
+      </div>
+    </div>`;
+  };
+
+  add('X', '主臂铰轴到回转中心距离', '米', state.X);
+  add('Y', '主臂铰轴到地面垂直高度', '米', state.Y);
+
+  if (calc === 'length') {
+    add('D', '回转中心到障碍物距离', '米', state.D);
+    add('C', '跨障碍物距离', '米', state.C);
+    add('H', '障碍物高度', '米', state.H);
+  } else if (calc === 'radius') {
+    add('D', '回转中心到障碍物距离', '米', state.D);
+    add('L', '吊臂长度', '米', state.L);
+    add('H', '障碍物高度', '米', state.H);
+  } else {
+    add('D', '作业半径', '米', state.D);
+    add('L', '吊臂长度', '米', state.L);
+  }
+
+  if (boom === 'jib') {
+    add('F', '副臂长度', '米', state.F);
+    add('β', '副臂安装角度', '°', state.beta);
+  }
+
+  if (calc !== 'height') {
+    html += `<div class="field">
+      <label class="check">
+        <input type="checkbox" id="chkMargin" ${state.marginChecked ? 'checked' : ''}>
+        臂架与障碍物干涉余量
+      </label>
+      <div class="input-wrap" style="margin-top:6px">
+        <input id="in_margin" inputmode="decimal" placeholder="请输入" value="${state.margin ?? ''}"
+          ${state.marginChecked ? '' : 'disabled'}>
+        <span>米</span>
+      </div>
+    </div>`;
+  }
+
+  box.innerHTML = html;
+  $('heightSubWrap').style.display = calc === 'height' ? 'block' : 'none';
+
+  box.querySelectorAll('input').forEach(el => {
+    el.addEventListener('input', e => {
+      const id = e.target.id;
+      if (id === 'chkMargin') {
+        state.marginChecked = e.target.checked;
+        $('in_margin').disabled = !e.target.checked;
+        if (!e.target.checked) {
+          state.margin = '';
+          $('in_margin').value = '';
+        }
+      } else if (id.startsWith('in_')) {
+        const k = id.slice(3);
+        state[k] = e.target.value.trim();
+      }
+    });
+  });
+}
+
+function saveInputs() {
+  ['X','Y','D','C','H','L','F'].forEach(k => {
+    const el = $('in_' + k);
+    if (el) state[k] = el.value.trim();
+  });
+  const betaEl = $('in_β');
+  if (betaEl) state.beta = betaEl.value.trim();
+  const m = $('in_margin');
+  if (m) state.margin = m.value.trim();
+  const chk = $('chkMargin');
+  if (chk) state.marginChecked = chk.checked;
+}
+
+function resetInputs() {
+  state = {
+    X: '', Y: '', D: '', C: '', H: '',
+    marginChecked: false, margin: '',
+    L: '', F: '', beta: ''
+  };
+  buildFields();
+  updateDiagram();
+  renderEmptyResults();
+}
+
+const toNum = v => {
+  if (v === '' || v === null || v === undefined) return NaN;
+  const n = parseFloat(v);
+  return isFinite(n) ? n : NaN;
+};
+
+function renderEmptyResults() {
+  const { calc } = getMode();
+  let labels = [];
+  if (calc === 'length') {
+    labels = [
+      'α:主臂角度|°',
+      'L:吊臂长度|米',
+      'LA:臂头到障碍物顶面距离|米',
+      'LH:总起升高度|米'
+    ];
+  } else if (calc === 'radius') {
+    labels = [
+      'α:主臂角度|°',
+      'C:跨障碍物距离|米',
+      'LA:臂头到障碍物顶面距离|米',
+      'LH:总起升高度|米'
+    ];
+  } else {
+    labels = [
+      'H:总起升高度|米',
+      'α:主臂角度|°'
+    ];
+  }
+  $('results').innerHTML = labels.map(s => {
+    const [k, u] = s.split('|');
+    return `<div class="res-item">${k}:<b>-- ${u}</b></div>`;
+  }).join('');
+}
+
+function solveAlphaByObstacle(X, Y, D, H, margin) {
+  const d = X + D;
+  const h = H - Y;
+  const dist = Math.hypot(d, h);
+  const phi = Math.atan2(h, d);
+  const ratio = dist > 0 ? Math.min(1, Math.max(-1, margin / dist)) : 0;
+  const alphaRad = phi + Math.asin(ratio);
+  const alphaDeg = Number(deg(alphaRad).toFixed(2));
+  return { alphaRad: rad(alphaDeg), alphaDeg };
+}
+
+// 主臂工况
+function calcMain(calc) {
+  const X = toNum(state.X), Y = toNum(state.Y), D = toNum(state.D);
+  const margin = state.marginChecked ? toNum(state.margin) : 0;
+
+  if (calc === 'length') {
+    const C = toNum(state.C), H = toNum(state.H);
+    if (![X,Y,D,C,H,margin].every(isFinite)) {
+      return [['α:主臂角度','-- °'],['L:吊臂长度','-- 米'],['LA:臂头到障碍物顶面距离','-- 米'],['LH:总起升高度','-- 米']];
+    }
+    const { alphaRad, alphaDeg } = solveAlphaByObstacle(X, Y, D, H, margin);
+    const R = X + D + C;
+    const L = R / Math.cos(alphaRad);
+    const LH = Y + L * Math.sin(alphaRad);
+    const LA = LH - H;
+    return [
+      ['α:主臂角度', f2(alphaDeg) + ' °'],
+      ['L:吊臂长度', f2(L) + ' 米'],
+      ['LA:臂头到障碍物顶面距离', f2(LA) + ' 米'],
+      ['LH:总起升高度', f2(LH) + ' 米']
+    ];
+  }
+
+  if (calc === 'radius') {
+    const L = toNum(state.L), H = toNum(state.H);
+    if (![X,Y,D,L,H,margin].every(isFinite)) {
+      return [['α:主臂角度','-- °'],['C:跨障碍物距离','-- 米'],['LA:臂头到障碍物顶面距离','-- 米'],['LH:总起升高度','-- 米']];
+    }
+    const { alphaRad, alphaDeg } = solveAlphaByObstacle(X, Y, D, H, margin);
+    const R = L * Math.cos(alphaRad);
+    const C = R - (X + D);
+    const LH = Y + L * Math.sin(alphaRad);
+    const LA = LH - H;
+    return [
+      ['α:主臂角度', f2(alphaDeg) + ' °'],
+      ['C:跨障碍物距离', f2(C) + ' 米'],
+      ['LA:臂头到障碍物顶面距离', f2(LA) + ' 米'],
+      ['LH:总起升高度', f2(LH) + ' 米']
+    ];
+  }
+
+  const L = toNum(state.L);
+  if (![X,Y,D,L].every(isFinite)) {
+    return [['H:总起升高度','-- 米'],['α:主臂角度','-- °']];
+  }
+  const R = X + D;
+  const cosA = Math.min(1, Math.max(-1, R / L));
+  const alphaRad = Math.acos(cosA);
+  const Htot = Y + L * Math.sin(alphaRad);
+  return [
+    ['H:总起升高度', f2(Htot) + ' 米'],
+    ['α:主臂角度', f2(deg(alphaRad)) + ' °']
+  ];
+}
+
+// 固定副臂工况
+function calcJib(calc) {
+  const X = toNum(state.X), Y = toNum(state.Y), D = toNum(state.D);
+  const F = toNum(state.F), beta = toNum(state.beta);
+  const margin = state.marginChecked ? toNum(state.margin) : 0;
+  const br = rad(isFinite(beta) ? beta : 0);
+
+  if (calc === 'length') {
+    const C = toNum(state.C), H = toNum(state.H);
+    if (![X,Y,D,C,H,F,beta,margin].every(isFinite)) {
+      return [['α:主臂角度','-- °'],['L:吊臂长度','-- 米'],['LA:臂头到障碍物顶面距离','-- 米'],['LH:总起升高度','-- 米']];
+    }
+    const { alphaRad, alphaDeg } = solveAlphaByObstacle(X, Y, D, H, margin);
+    const Rtarget = X + D + C;
+    const projF = F * Math.cos(alphaRad - br);
+    const L = (Rtarget - projF) / Math.cos(alphaRad);
+    const LH = Y + L * Math.sin(alphaRad) + F * Math.sin(alphaRad - br);
+    const LA = LH - H;
+    return [
+      ['α:主臂角度', f2(alphaDeg) + ' °'],
+      ['L:吊臂长度', f2(L) + ' 米'],
+      ['LA:臂头到障碍物顶面距离', f2(LA) + ' 米'],
+      ['LH:总起升高度', f2(LH) + ' 米']
+    ];
+  }
+
+  if (calc === 'radius') {
+    const L = toNum(state.L), H = toNum(state.H);
+    if (![X,Y,D,L,H,F,beta,margin].every(isFinite)) {
+      return [['α:主臂角度','-- °'],['C:跨障碍物距离','-- 米'],['LA:臂头到障碍物顶面距离','-- 米'],['LH:总起升高度','-- 米']];
+    }
+    const { alphaRad, alphaDeg } = solveAlphaByObstacle(X, Y, D, H, margin);
+    const R = L * Math.cos(alphaRad) + F * Math.cos(alphaRad - br);
+    const C = R - (X + D);
+    const LH = Y + L * Math.sin(alphaRad) + F * Math.sin(alphaRad - br);
+    const LA = LH - H;
+    return [
+      ['α:主臂角度', f2(alphaDeg) + ' °'],
+      ['C:跨障碍物距离', f2(C) + ' 米'],
+      ['LA:臂头到障碍物顶面距离', f2(LA) + ' 米'],
+      ['LH:总起升高度', f2(LH) + ' 米']
+    ];
+  }
+
+  const L = toNum(state.L);
+  if (![X,Y,D,L,F,beta].every(isFinite)) {
+    return [['H:总起升高度','-- 米'],['α:主臂角度','-- °']];
+  }
+  const R = X + D;
+  const A = L + F * Math.cos(br);
+  const B = F * Math.sin(br);
+  const M = Math.hypot(A, B);
+  const phi = Math.atan2(B, A);
+  let cosVal = M > 0 ? R / M : 0;
+  cosVal = Math.min(1, Math.max(-1, cosVal));
+  const alphaRad = phi + Math.acos(cosVal);
+  const Htot = Y + L * Math.sin(alphaRad) + F * Math.sin(alphaRad - br);
+  return [
+    ['H:总起升高度', f2(Htot) + ' 米'],
+    ['α:主臂角度', f2(deg(alphaRad)) + ' °']
+  ];
+}
+
+function calculate() {
+  saveInputs();
+  const { boom, calc } = getMode();
+  const res = boom === 'main' ? calcMain(calc) : calcJib(calc);
+  $('results').innerHTML = res.map(([k, v]) =>
+    `<div class="res-item">${k}:<b>${v}</b></div>`
+  ).join('');
+}
+
+$('boomType').onchange = () => {
+  saveInputs();
+  updateDiagram();
+  buildFields();
+  renderEmptyResults();
+};
+$('calcType').onchange = () => {
+  saveInputs();
+  buildFields();
+  renderEmptyResults();
+};
+
+// 初始化：全空
+updateDiagram();
+buildFields();
+renderEmptyResults();
+
+// 注册 Service Worker（离线缓存）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
