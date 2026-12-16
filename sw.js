@@ -1,9 +1,9 @@
-const CACHE = 'diaobi-v2';
+const CACHE = 'diaobi-v3';
 
 self.addEventListener('install', e => {
   e.waitUntil(
     caches.open(CACHE).then(async c => {
-      await c.addAll(['./', './index.html']).catch(() => {});
+      await c.addAll(['./', './index.html', './index2.html']).catch(() => {});
       await c.add('./main.png').catch(() => {});
       await c.add('./jib.png').catch(() => {});
     }).then(() => self.skipWaiting())
@@ -20,14 +20,25 @@ self.addEventListener('activate', e => {
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+
   e.respondWith(
-    caches.match(e.request).then(cached => {
-      if (cached) return cached;
-      return fetch(e.request).then(res => {
+    fetch(e.request)
+      .then(res => {
         const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy));
+        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
         return res;
-      }).catch(() => caches.match('./index.html'));
-    })
+      })
+      .catch(() => {
+        return caches.match(e.request).then(cached => {
+          if (cached) return cached;
+
+          // 页面请求离线回退
+          if (e.request.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+
+          return caches.match('./main.png');
+        });
+      })
   );
 });
