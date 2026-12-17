@@ -24,12 +24,10 @@
     margin: 0; padding: 12px;
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
     background: #f2f4f8; color: #222;
-    overflow-x: hidden;
   }
   .card {
     background: #fff; border-radius: 12px; padding: 14px;
     margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.06);
-    max-width: 100%;
   }
   .topbar { display: flex; flex-direction: column; gap: 6px; }
   .title-row h1 { font-size: 17px; color: #1f6fff; margin: 0; white-space: nowrap; }
@@ -48,36 +46,7 @@
     padding: 8px; display: flex; flex-direction: column; align-items: center;
     justify-content: center; min-height: 220px;
   }
-  .diagram-stage {
-    position: relative;
-    width: 100%;
-    max-width: 100%;
-    aspect-ratio: 1000 / 750;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    overflow: hidden;
-    background: #fafbfd;
-    border-radius: 6px;
-  }
-  .diagram-box img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    display: block;
-  }
-  .diagram-overlay {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    pointer-events: none; overflow: visible;
-  }
-  .diagram-overlay text {
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
-    font-weight: 700; font-size: 14px; fill: #000;
-    paint-order: stroke;
-    stroke: #fff;
-    stroke-width: 3px;
-    stroke-linejoin: round;
-  }
+  .diagram-box img { max-width: 100%; max-height: 300px; object-fit: contain; display: block; }
   .diagram-tag { font-size: 12px; color: #888; margin-top: 6px; }
   .result { background: #eef5ff; border-radius: 10px; padding: 12px; }
   .result h3 { margin: 0 0 10px; font-size: 15px; color: #1f6fff; }
@@ -129,8 +98,8 @@
 
   @media(min-width:760px){
     .main-layout { flex-direction: row; align-items: flex-start; }
-    .left { flex: 1.2; min-width: 0; }
-    .right { flex: 1; min-width: 0; }
+    .left { flex: 1.2; }
+    .right { flex: 1; }
     .fields { grid-template-columns: 1fr 1fr; }
   }
 </style>
@@ -161,10 +130,7 @@
 <div class="main-layout">
   <div class="left">
     <div class="diagram-box card" style="margin-bottom:12px">
-      <div class="diagram-stage">
-        <img id="diagramImg" src="./main.png" alt="工况示意图">
-        <svg id="diagramOverlay" class="diagram-overlay" viewBox="0 0 1000 750" preserveAspectRatio="xMidYMid meet"></svg>
-      </div>
+      <img id="diagramImg" src="./main.png" alt="工况示意图">
       <div class="diagram-tag" id="diagramTag">图一：主臂工况示意图</div>
     </div>
 
@@ -271,7 +237,6 @@ function updateDiagram() {
   const boom = $('boomType').value;
   $('diagramImg').src = boom === 'main' ? './main.png' : './jib.png';
   $('diagramTag').textContent = boom === 'main' ? '图一：主臂工况示意图' : '图二：固定副臂工况示意图';
-  drawOverlay(null);
 }
 
 function fieldHTML(key, value) {
@@ -368,6 +333,7 @@ function buildFields() {
   });
 }
 
+// 新增：附加参数结果折叠切换
 function initExtraResultToggle() {
   const head = document.querySelector('[data-extra-toggle]');
   const body = $('extraBody');
@@ -432,7 +398,6 @@ function renderEmptyResults() {
   const { calc } = getMode();
   $('resultsMain').innerHTML = renderResultList(renderEmptyMain(calc));
   $('resultsExtra').innerHTML = renderResultList(EMPTY_EXTRA);
-  drawOverlay(null);
 }
 
 function clampAlpha(alphaRad) {
@@ -583,7 +548,7 @@ function solveByAlpha(alphaRad, alphaDeg, X, Y, D, H, boom, F, br, calc) {
     const L = safeDiv(Rtarget - projR, cosA);
     const LH = Y + L * sinA + projH;
     const LA = LH - H;
-    return { alphaRad, alphaDeg, L, C, LA, LH, R: Rtarget };
+    return { alphaRad, alphaDeg, L, C: null, LA, LH, R: Rtarget };
   }
 
   const L = safeNum(state.L);
@@ -697,102 +662,6 @@ function renderCapacity(res) {
   }).join('');
 }
 
-/* ---------- 示意图结果标注 ---------- */
-const LABEL_SLOTS = {
-  main: {
-    alpha: { x: 320, y: 635, anchor: 'start' },
-    L:     { x: 430, y: 380, anchor: 'middle' },
-    LA:    { x: 870, y: 120, anchor: 'end' },
-    LH:    { x: 925, y: 470, anchor: 'start' },
-    A:     { x: 600, y: 695, anchor: 'middle' },
-    C:     { x: 470, y: 470, anchor: 'middle' }
-  },
-  jib: {
-    alpha: { x: 320, y: 635, anchor: 'start' },
-    beta:  { x: 525, y: 300, anchor: 'middle' },
-    L:     { x: 400, y: 380, anchor: 'middle' },
-    F:     { x: 620, y: 155, anchor: 'middle' },
-    LA:    { x: 870, y: 120, anchor: 'end' },
-    LH:    { x: 925, y: 470, anchor: 'start' },
-    A:     { x: 600, y: 695, anchor: 'middle' },
-    C:     { x: 470, y: 470, anchor: 'middle' }
-  }
-};
-
-function extractMainMap(mainList) {
-  const map = {};
-  if (!Array.isArray(mainList)) return map;
-  mainList.forEach(([k, v]) => {
-    if (!k) return;
-    const key = String(k).split(':')[0].trim();
-    map[key] = v;
-  });
-  return map;
-}
-
-function cleanNumberText(v, keepDegree = false) {
-  if (v == null) return '--';
-  let s = String(v).trim();
-  if (!s || s === '--') return '--';
-  if (keepDegree) {
-    s = s.replace(/[^\d.\-°]/g, '');
-  } else {
-    s = s.replace(/[^\d.\-]/g, '');
-  }
-  return s || '--';
-}
-
-function drawOverlay(mainList) {
-  const svg = $('diagramOverlay');
-  if (!svg) return;
-  svg.setAttribute('viewBox', '0 0 1000 750');
-
-  const { boom, calc } = getMode();
-  const map = extractMainMap(mainList);
-
-  if (calc === 'length' && (!map['C'] || map['C'] === '--')) {
-    const cIn = safeNum(state.C);
-    if (Number.isFinite(cIn)) map['C'] = fmt(cIn);
-  }
-  if (boom === 'jib') {
-    const bIn = safeNum(state.beta);
-    if (Number.isFinite(bIn)) map['β'] = fmt(bIn, '°');
-    const fIn = safeNum(state.F);
-    if (Number.isFinite(fIn) && (!map['F'] || map['F'] === '--')) map['F'] = fmt(fIn);
-  }
-
-  const slots = LABEL_SLOTS[boom] || LABEL_SLOTS.main;
-  const order = boom === 'main'
-    ? ['alpha', 'L', 'LA', 'LH', 'A', 'C']
-    : ['alpha', 'beta', 'L', 'F', 'LA', 'LH', 'A', 'C'];
-
-  const parts = [];
-  order.forEach((slotName) => {
-    const slot = slots[slotName];
-    const labelKey = slotName === 'alpha' ? 'α' : slotName === 'beta' ? 'β' : slotName.toUpperCase();
-    if (!slot) return;
-
-    let rawVal = map[labelKey];
-    if (labelKey === 'LH' && (!rawVal || rawVal === '--')) rawVal = map['H'];
-
-    const keepDegree = (labelKey === 'α' || labelKey === 'β');
-    let valText = cleanNumberText(rawVal, keepDegree);
-
-    if (keepDegree && valText !== '--' && !valText.includes('°')) {
-      valText += '°';
-    }
-
-    const tx = slot.x;
-    const ty = slot.y + 4;
-
-    parts.push(
-      `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${slot.anchor}">${valText}</text>`
-    );
-  });
-
-  svg.innerHTML = parts.join('');
-}
-
 function calculate() {
   const warn = $('warnBox');
   try {
@@ -838,8 +707,6 @@ function calculate() {
     } else {
       warn.classList.remove('show', 'danger');
     }
-
-    drawOverlay(result.main);
   } catch {
     warn.textContent = '计算异常，请检查输入数据';
     warn.classList.add('danger', 'show');
@@ -858,20 +725,6 @@ $('calcType').onchange = () => {
   $('capacityWrap').style.display = 'none';
   $('warnBox').classList.remove('show', 'danger');
 };
-
-$('diagramImg').addEventListener('load', () => {
-  const mainHtml = $('resultsMain').innerHTML;
-  if (mainHtml && !mainHtml.includes('--')) {
-    const items = [...document.querySelectorAll('#resultsMain .res-item')].map(el => {
-      const k = el.childNodes[0]?.textContent?.trim() || '';
-      const v = el.querySelector('b')?.textContent?.trim() || '--';
-      return [k, v];
-    });
-    drawOverlay(items);
-  } else {
-    drawOverlay(null);
-  }
-});
 
 updateDiagram();
 buildFields();
