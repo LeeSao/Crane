@@ -1,4 +1,4 @@
-const CACHE = 'diaobi-v6.0.8'; // 每次改资源记得 +1
+const CACHE = 'diaobi-v6.0.9'; // 每次改资源记得 +1
 
 const ASSETS = [
   './',
@@ -29,11 +29,11 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  if (e.请求.method !== 'GET') return;
 
   e.respondWith((async () => {
     // 1) 网络请求 + 1.5s 超时 race
-    const network = fetch(e.request).then(res => {
+    const network = fetch(e.请求).then(res => {
       // 只缓存同源成功响应，避免污染缓存
       if (res && res.status === 200 && res.type === 'basic') {
         const copy = res.clone();
