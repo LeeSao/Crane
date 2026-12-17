@@ -1,4 +1,4 @@
-const CACHE = 'diaobi-v5';
+const CACHE = 'diaobi-v6.0.1';
 
 self.addEventListener('install', e => {
   e.waitUntil(
