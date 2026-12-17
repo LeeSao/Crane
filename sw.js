@@ -1,4 +1,4 @@
-const CACHE = 'diaobi-v6.0.2'; // 每次改资源记得 +1
+const CACHE = 'diaobi-v6.0.3'; // 每次改资源记得 +1
 
 const ASSETS = [
   './',
