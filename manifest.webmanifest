@@ -1,0 +1,11 @@
+{
+  "name": "吊臂计算器",
+  "short_name": "吊臂计算器",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f2f4f8",
+  "theme_color": "#f2f4f8",
+  "icons": [
+    { "src": "./icon.png", "sizes": "any", "type": "image/png" }
+  ]
+}
