@@ -5,12 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>吊臂计算器（离线版）</title>
 
+<!-- iOS / PWA 元信息 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="吊臂计算器">
 <meta name="theme-color" content="#f2f4f8">
-<link rel="apple-touch-icon" href="./main.png">
+
+<!-- 图标：只有一个 icon.png -->
+<link rel="apple-touch-icon" href="./icon.png">
+<link rel="apple-touch-icon-precomposed" href="./icon.png">
+<link rel="icon" type="image/png" href="./icon.png">
+<link rel="manifest" href="./manifest.webmanifest">
 
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -404,10 +410,11 @@ function boomProjection(alphaRad, boom, F, br) {
   return { projR: F * Math.cos(a), projH: F * Math.sin(a) };
 }
 
+// 与 index2 保持一致：副臂等效臂长符号用 +F·sin(br)
 function equivalentBoom(L, boom, F, br) {
   if (boom === 'main' || !Number.isFinite(F) || !Number.isFinite(br)) return { Leff: L, phi: 0 };
   const x = L + F * Math.cos(br);
-  const y = -F * Math.sin(br);
+  const y = F * Math.sin(br);
   return { Leff: Math.hypot(x, y), phi: Math.atan2(y, x) };
 }
 
@@ -472,9 +479,15 @@ function calcCapacity() {
   const utilPct = Number.isFinite(util) ? util * 100 : NaN;
 
   let level = 'ok';
-  if (!Number.isFinite(utilPct)) level = null;
+  if (!Number.isFinite(utilPct)) level = 'unknown';
   else if (utilPct > 100) level = 'danger';
   else if (utilPct >= 90) level = 'critical';
+
+  const conclusion =
+    level === 'danger' ? '不可吊装' :
+    level === 'critical' ? '临界吊装，需专项方案' :
+    level === 'unknown' ? '数据不足，无法判定' :
+    '可吊装';
 
   const list = [
     ['动力系数', fmt(dynFactor, '')],
@@ -482,7 +495,7 @@ function calcCapacity() {
     ['静吊重(吊物+吊具)', fmt(staticLoad, '吨')],
     ['动载总吊重(静×动力系数)', fmt(totalLoad, '吨')],
     ['负载率', fmt(utilPct, '%')],
-    ['校核结论', level === 'danger' ? '不可吊装' : level === 'critical' ? '临界吊装，需专项方案' : '可吊装']
+    ['校核结论', conclusion]
   ];
   return { list, level };
 }
