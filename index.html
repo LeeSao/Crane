@@ -138,10 +138,16 @@
       <h3>计算结果：</h3>
       <div class="res-grid" id="resultsMain"></div>
 
+      <!-- 附加参数结果区域 - 默认折叠 -->
       <div id="resultsExtraWrap">
         <div class="result-divider"></div>
-        <h3>附加参数结果：</h3>
-        <div class="res-grid" id="resultsExtra"></div>
+        <div class="collapse-head collapsed" data-extra-toggle>
+          <span class="title">附加参数结果</span>
+          <span class="arrow">▼</span>
+        </div>
+        <div id="extraBody" class="collapse-body hidden">
+          <div class="res-grid" id="resultsExtra"></div>
+        </div>
       </div>
 
       <div id="capacityWrap" style="display:none">
@@ -203,7 +209,7 @@ const DEFAULT_STATE = {
 };
 
 let state = { ...DEFAULT_STATE };
-const collapseState = { extra: true, capacity: true };
+const collapseState = { extra: true, capacity: true }; // true=折叠
 
 const FIELD_DEFS = {
   X: { label: '主臂铰轴到回转中心距离', unit: '米' },
@@ -327,6 +333,17 @@ function buildFields() {
   });
 }
 
+// 新增：附加参数结果折叠切换
+function initExtraResultToggle() {
+  const head = document.querySelector('[data-extra-toggle]');
+  const body = $('extraBody');
+  if (!head || !body) return;
+  head.addEventListener('click', () => {
+    const collapsed = head.classList.toggle('collapsed');
+    body.classList.toggle('hidden', collapsed);
+  });
+}
+
 function saveInputs() {
   Object.keys(FIELD_DEFS).forEach(k => {
     const el = $(INPUT_ID(k));
@@ -411,7 +428,6 @@ function boomProjection(alphaRad, boom, F, br) {
   return { projR: F * Math.cos(a), projH: F * Math.sin(a) };
 }
 
-// 与 index2 保持一致：副臂等效臂长符号用 +F·sin(br)
 function equivalentBoom(L, boom, F, br) {
   if (boom === 'main' || !Number.isFinite(F) || !Number.isFinite(br)) return { Leff: L, phi: 0 };
   const x = L + F * Math.cos(br);
@@ -713,6 +729,7 @@ $('calcType').onchange = () => {
 updateDiagram();
 buildFields();
 renderEmptyResults();
+initExtraResultToggle();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
