@@ -3,16 +3,14 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>吊臂计算（离线版）</title>
+<title>吊臂计算器（离线版）</title>
 
-<!-- iOS 添加到主屏幕 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="吊臂计算">
+<meta name="apple-mobile-web-app-title" content="吊臂计算器">
 <meta name="theme-color" content="#f2f4f8">
-<link rel="apple-touch-icon" href="./icon.png?v=1">
-<link rel="icon" href="./icon.png?v=1">
+<link rel="apple-touch-icon" href="./main.png">
 
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -25,11 +23,16 @@
     background: #fff; border-radius: 12px; padding: 14px;
     margin-bottom: 12px; box-shadow: 0 2px 8px rgba(0,0,0,.06);
   }
-  .topbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .topbar h1 { font-size: 17px; color: #1f6fff; margin: 0 8px 0 0; white-space: nowrap; }
+  .topbar { display: flex; flex-direction: column; gap: 6px; }
+  .title-row h1 { font-size: 17px; color: #1f6fff; margin: 0; white-space: nowrap; }
+  .title-note { font-size: 12px; color: #888; line-height: 1.3; }
+  .select-row {
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 4px;
+  }
   select {
-    font-size: 14px; padding: 8px 10px; border: 1px solid #d7dbe3;
-    border-radius: 8px; background: #fff; flex: 1; min-width: 120px;
+    font-size: 13px; padding: 8px 6px; border: 1px solid #d7dbe3;
+    border-radius: 8px; background: #fff; width: 100%;
+    min-width: 0; text-overflow: ellipsis;
   }
   .main-layout { display: flex; flex-direction: column; gap: 12px; }
   .diagram-box {
@@ -37,14 +40,15 @@
     padding: 8px; display: flex; flex-direction: column; align-items: center;
     justify-content: center; min-height: 220px;
   }
-  .diagram-box img {
-    max-width: 100%; max-height: 300px; object-fit: contain; display: block;
-  }
+  .diagram-box img { max-width: 100%; max-height: 300px; object-fit: contain; display: block; }
   .diagram-tag { font-size: 12px; color: #888; margin-top: 6px; }
   .result { background: #eef5ff; border-radius: 10px; padding: 12px; }
   .result h3 { margin: 0 0 10px; font-size: 15px; color: #1f6fff; }
   .res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; }
   .res-item b { color: #1f6fff; font-size: 15px; margin-left: 4px; word-break: break-all; }
+  .res-item.critical b { color: #d25a00; }
+  .res-item.danger b { color: #d90000; }
+  .result-divider { border-top: 1px solid #d6e4ff; margin: 12px 0 10px; }
   .fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
   .field label { display: block; font-size: 13px; color: #333; margin-bottom: 4px; font-weight: 600; }
   .input-wrap { display: flex; align-items: center; gap: 6px; }
@@ -62,6 +66,30 @@
   }
   .reset { background: #fff; border: 1px solid #999; color: #333; }
   .calc { background: #ff6a00; color: #fff; }
+  .warn {
+    display: none; margin-top: 10px; padding: 8px 10px;
+    background: #fff3e6; border: 1px solid #ffc999; border-radius: 8px;
+    color: #d25a00; font-size: 13px;
+  }
+  .warn.show { display: block; }
+  .warn.danger { background: #ffecec; border-color: #ffb3b3; color: #d90000; }
+
+  .collapse-head {
+    display: flex; align-items: center; justify-content: space-between;
+    cursor: pointer; user-select: none;
+    grid-column: 1 / -1;
+    border-top: 1px solid #eee;
+    padding-top: 10px; margin-top: 4px;
+  }
+  .collapse-head .title { color: #1f6fff; font-weight: 600; font-size: 13px; }
+  .collapse-head .arrow {
+    font-size: 12px; color: #1f6fff;
+    transition: transform .2s ease;
+  }
+  .collapse-head.collapsed .arrow { transform: rotate(-90deg); }
+  .collapse-body { grid-column: 1 / -1; display: contents; }
+  .collapse-body.hidden { display: none; }
+
   @media(min-width:760px){
     .main-layout { flex-direction: row; align-items: flex-start; }
     .left { flex: 1.2; }
@@ -74,17 +102,22 @@
 
 <div class="card">
   <div class="topbar">
-    <h1>吊臂计算</h1>
-    <select id="machine"><option>汽车起重机</option></select>
-    <select id="boomType">
-      <option value="main">主臂工况</option>
-      <option value="jib">固定副臂工况</option>
-    </select>
-    <select id="calcType">
-      <option value="length">计算臂长</option>
-      <option value="radius">计算幅度</option>
-      <option value="height">计算高度</option>
-    </select>
+    <div class="title-row">
+      <h1>吊臂计算器</h1>
+    </div>
+    <div class="title-note">计算结果为理论数据，仅供参考</div>
+    <div class="select-row">
+      <select id="machine"><option>汽车起重机</option></select>
+      <select id="boomType">
+        <option value="main">主臂工况</option>
+        <option value="jib">固定副臂工况</option>
+      </select>
+      <select id="calcType">
+        <option value="length">计算臂长</option>
+        <option value="radius">计算幅度</option>
+        <option value="height">计算高度</option>
+      </select>
+    </div>
   </div>
 </div>
 
@@ -96,8 +129,20 @@
     </div>
 
     <div class="result card" style="margin-bottom:0">
-      <h3>计算结果</h3>
-      <div class="res-grid" id="results"></div>
+      <h3>计算结果：</h3>
+      <div class="res-grid" id="resultsMain"></div>
+
+      <div id="resultsExtraWrap">
+        <div class="result-divider"></div>
+        <h3>附加参数结果：</h3>
+        <div class="res-grid" id="resultsExtra"></div>
+      </div>
+
+      <div id="capacityWrap" style="display:none">
+        <div class="result-divider"></div>
+        <h3>起重量校核：</h3>
+        <div class="res-grid" id="resultsCapacity"></div>
+      </div>
     </div>
   </div>
 
@@ -114,6 +159,7 @@
       <button class="reset" onclick="resetInputs()">重置</button>
       <button class="calc" onclick="calculate()">开始计算</button>
     </div>
+    <div class="warn" id="warnBox">请填写完整数据</div>
   </div>
 </div>
 
@@ -127,96 +173,96 @@ const MAX_ALPHA_DEG = 82;
 const MAX_VALID_NUM = 1e9;
 const EPS = 1e-8;
 
-function safeNum(v, fallback) {
-  try {
-    if (v === '' || v === null || v === undefined) return fallback !== undefined ? fallback : NaN;
-    const n = Number(String(v).trim());
-    if (!isFinite(n) || Math.abs(n) > MAX_VALID_NUM) return fallback !== undefined ? fallback : NaN;
-    return n;
-  } catch {
-    return fallback !== undefined ? fallback : NaN;
-  }
-}
-
-function fmt(x, unit) {
-  if (!isFinite(x) || Math.abs(x) > MAX_VALID_NUM) return '--';
-  return x.toFixed(2) + (unit ? ' ' + unit : '');
-}
-
-function safeAcos(v) {
-  return isFinite(v) ? Math.acos(Math.min(1, Math.max(-1, v))) : NaN;
-}
-
-function safeAsin(v) {
-  return isFinite(v) ? Math.asin(Math.min(1, Math.max(-1, v))) : NaN;
-}
-
-function safeDiv(a, b) {
-  if (!isFinite(a) || !isFinite(b) || Math.abs(b) < EPS) return NaN;
-  return a / b;
-}
-
-function clamp(v, min, max) {
-  return Math.min(max, Math.max(min, v));
-}
-
-let state = {
-  X: '', Y: '', D: '', C: '', H: '',
-  marginChecked: false, margin: '',
-  L: '', F: '', beta: ''
+const safeNum = (v, fallback = NaN) => {
+  if (v === '' || v == null) return fallback;
+  const n = Number(String(v).trim());
+  return Number.isFinite(n) && Math.abs(n) <= MAX_VALID_NUM ? n : fallback;
 };
 
-function getMode() {
-  return { boom: $('boomType').value, calc: $('calcType').value };
-}
+const fmt = (x, unit = '') =>
+  Number.isFinite(x) && Math.abs(x) <= MAX_VALID_NUM ? x.toFixed(2) + (unit ? ` ${unit}` : '') : '--';
+
+const safeAcos = v => Number.isFinite(v) ? Math.acos(Math.min(1, Math.max(-1, v))) : NaN;
+const safeAsin = v => Number.isFinite(v) ? Math.asin(Math.min(1, Math.max(-1, v))) : NaN;
+const safeDiv = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(b) >= EPS ? a / b : NaN;
+const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
+
+const DEFAULT_STATE = {
+  X: '2', Y: '3', D: '', C: '', H: '',
+  marginChecked: false, margin: '',
+  L: '', F: '', beta: '',
+  ropeLen: '', loadWidth: '', loadHeight: '', hookG: '3',
+  ratedCapacity: '', loadWeight: '', riggingWeight: '',
+  dynFactor: '1.1'
+};
+
+let state = { ...DEFAULT_STATE };
+const collapseState = { extra: true, capacity: true };
+
+const FIELD_DEFS = {
+  X: { label: '主臂铰轴到回转中心距离', unit: '米' },
+  Y: { label: '主臂铰轴到地面垂直高度', unit: '米' },
+  D: { label: '回转中心到障碍物距离', unit: '米' },
+  C: { label: '跨障碍物距离', unit: '米' },
+  H: { label: '障碍物高度', unit: '米' },
+  L: { label: '吊臂长度', unit: '米' },
+  F: { label: '副臂长度', unit: '米' },
+  beta: { label: '副臂安装角度', unit: '°' },
+  ropeLen: { label: '钢丝绳长度（γ斜边）', unit: '米' },
+  loadWidth: { label: '吊物平面长度', unit: '米' },
+  loadHeight: { label: '吊物高度', unit: '米' },
+  hookG: { label: '吊钩高度', unit: '米' },
+  dynFactor: { label: '动力系数', unit: '' },
+  ratedCapacity: { label: '额定起重量（查表）', unit: '吨' },
+  loadWeight: { label: '吊物重量', unit: '吨' },
+  riggingWeight: { label: '吊具总重（钩/绳/卸扣等）', unit: '吨' }
+};
+
+const INPUT_ID = key => (key === 'hookG' ? 'in_G' : `in_${key}`);
+const getMode = () => ({ boom: $('boomType').value, calc: $('calcType').value });
 
 function updateDiagram() {
   const boom = $('boomType').value;
   $('diagramImg').src = boom === 'main' ? './main.png' : './jib.png';
-  $('diagramTag').textContent = boom === 'main'
-    ? '图一：主臂工况示意图'
-    : '图二：固定副臂工况示意图';
+  $('diagramTag').textContent = boom === 'main' ? '图一：主臂工况示意图' : '图二：固定副臂工况示意图';
+}
+
+function fieldHTML(key, value) {
+  const d = FIELD_DEFS[key];
+  const id = INPUT_ID(key);
+  return `<div class="field">
+    <label for="${id}">${key === 'hookG' ? 'G' : key}:${d.label}</label>
+    <div class="input-wrap">
+      <input id="${id}" inputmode="decimal" placeholder="请输入" value="${value ?? ''}">
+      <span>${d.unit}</span>
+    </div>
+  </div>`;
+}
+
+function collapseHeadHTML(key, title) {
+  const collapsed = collapseState[key];
+  return `<div class="collapse-head ${collapsed ? 'collapsed' : ''}" data-collapse="${key}">
+    <span class="title">${title}</span>
+    <span class="arrow">▼</span>
+  </div>`;
 }
 
 function buildFields() {
   const { boom, calc } = getMode();
   const box = $('fields');
-  let html = '';
+  const keys = ['X', 'Y'];
 
-  const add = (key, label, unit, value, displayKey) => {
-    html += `<div class="field">
-      <label>${displayKey || key}:${label}</label>
-      <div class="input-wrap">
-        <input id="in_${key}" inputmode="decimal" placeholder="请输入" value="${value ?? ''}">
-        <span>${unit}</span>
-      </div>
-    </div>`;
-  };
+  if (calc === 'length') keys.push('D', 'C', 'H');
+  else if (calc === 'radius') keys.push('D', 'L', 'H');
+  else keys.push('D', 'L');
 
-  add('X', '主臂铰轴到回转中心距离', '米', state.X);
-  add('Y', '主臂铰轴到地面垂直高度', '米', state.Y);
+  if (boom === 'jib') keys.push('F', 'beta');
 
-  if (calc === 'length') {
-    add('D', '回转中心到障碍物距离', '米', state.D);
-    add('C', '跨障碍物距离', '米', state.C);
-    add('H', '障碍物高度', '米', state.H);
-  } else if (calc === 'radius') {
-    add('D', '回转中心到障碍物距离', '米', state.D);
-    add('L', '吊臂长度', '米', state.L);
-    add('H', '障碍物高度', '米', state.H);
-  } else {
-    add('D', '作业半径', '米', state.D);
-    add('L', '吊臂长度', '米', state.L);
-  }
-
-  if (boom === 'jib') {
-    add('F', '副臂长度', '米', state.F);
-    add('beta', '副臂安装角度', '°', state.beta, 'β');
-  }
+  let html = keys.map(k => fieldHTML(k, state[k])).join('');
 
   if (calc !== 'height') {
     html += `<div class="field">
-      <label class="check">
+      <label class="check" for="chkMargin">
         <input type="checkbox" id="chkMargin" ${state.marginChecked ? 'checked' : ''}>
         i:臂架与障碍物干涉余量
       </label>
@@ -228,32 +274,55 @@ function buildFields() {
     </div>`;
   }
 
+  html += collapseHeadHTML('extra', '附加参数');
+  html += `<div class="collapse-body ${collapseState.extra ? 'hidden' : ''}" data-body="extra">`;
+  ['ropeLen', 'loadWidth', 'loadHeight', 'hookG'].forEach(k => { html += fieldHTML(k, state[k]); });
+  html += `</div>`;
+
+  html += collapseHeadHTML('capacity', '起重量校核（可选，查负载表后填入）');
+  html += `<div class="collapse-body ${collapseState.capacity ? 'hidden' : ''}" data-body="capacity">`;
+  ['dynFactor', 'ratedCapacity', 'loadWeight', 'riggingWeight'].forEach(k => { html += fieldHTML(k, state[k]); });
+  html += `</div>`;
+
   box.innerHTML = html;
   $('heightSubWrap').style.display = calc === 'height' ? 'block' : 'none';
 
-  box.querySelectorAll('input').forEach(el => {
-    el.addEventListener('input', e => {
-      const id = e.target.id;
-      if (id === 'chkMargin') {
-        state.marginChecked = e.target.checked;
-        const mEl = $('in_margin');
-        mEl.disabled = !e.target.checked;
-        if (!e.target.checked) {
-          state.margin = '';
-          mEl.value = '';
-        }
-      } else if (id.startsWith('in_')) {
-        const k = id.slice(3);
-        state[k] = e.target.value.trim();
+  const sync = e => {
+    const { id, value, checked } = e.target;
+    if (id === 'chkMargin') {
+      state.marginChecked = checked;
+      const mEl = $('in_margin');
+      mEl.disabled = !checked;
+      if (!checked) {
+        state.margin = '';
+        mEl.value = '';
       }
+    } else if (id === 'in_G') {
+      state.hookG = value.trim();
+    } else if (id.startsWith('in_')) {
+      state[id.slice(3)] = value.trim();
+    }
+  };
+
+  box.querySelectorAll('input').forEach(el => {
+    el.addEventListener('input', sync);
+    el.addEventListener('change', sync);
+  });
+
+  box.querySelectorAll('.collapse-head').forEach(head => {
+    head.addEventListener('click', () => {
+      const key = head.dataset.collapse;
+      collapseState[key] = !collapseState[key];
+      head.classList.toggle('collapsed', collapseState[key]);
+      const body = box.querySelector(`.collapse-body[data-body="${key}"]`);
+      body?.classList.toggle('hidden', collapseState[key]);
     });
   });
 }
 
 function saveInputs() {
-  Object.keys(state).forEach(k => {
-    if (k === 'marginChecked') return;
-    const el = $('in_' + k);
+  Object.keys(FIELD_DEFS).forEach(k => {
+    const el = $(INPUT_ID(k));
     if (el) state[k] = el.value.trim();
   });
   const m = $('in_margin');
@@ -263,58 +332,61 @@ function saveInputs() {
 }
 
 function resetInputs() {
-  state = {
-    X: '', Y: '', D: '', C: '', H: '',
-    marginChecked: false, margin: '',
-    L: '', F: '', beta: ''
-  };
+  state = { ...DEFAULT_STATE };
+  $('warnBox').classList.remove('show', 'danger');
+  $('capacityWrap').style.display = 'none';
   buildFields();
   updateDiagram();
   renderEmptyResults();
 }
 
-function emptyMain(calc) {
+const allExtrasFilled = () =>
+  ['ropeLen', 'loadWidth', 'loadHeight', 'hookG'].every(k => Number.isFinite(safeNum(state[k])));
+
+const EMPTY_EXTRA = [
+  ['LB:最小安全活动距离', '--'],
+  ['LC:吊钩至吊物底部垂直高度', '--'],
+  ['LD:吊物至障碍物顶最大值', '--'],
+  ['γ:钢丝绳夹角', '--'],
+  ['理论钢丝绳长度(γ=30°)', '--'],
+  ['理论钢丝绳长度(γ=45°)', '--'],
+  ['B:吊物与吊臂水平距离', '--']
+];
+
+function mainEmptyLabels(calc) {
   if (calc === 'length') {
-    return [
-      ['α:主臂角度', '-- °'],
-      ['L:吊臂长度', '-- 米'],
-      ['LA:臂头到障碍物顶面距离', '-- 米'],
-      ['LH:总起升高度', '-- 米']
-    ];
+    return ['α:主臂角度|°', 'L:吊臂长度|米', 'LA:臂头到障碍物顶面距离|米', 'LH:总起升高度|米', 'A:总跨距|米'];
   }
   if (calc === 'radius') {
-    return [
-      ['α:主臂角度', '-- °'],
-      ['C:跨障碍物距离', '-- 米'],
-      ['LA:臂头到障碍物顶面距离', '-- 米'],
-      ['LH:总起升高度', '-- 米']
-    ];
+    return ['α:主臂角度|°', 'C:跨障碍物距离|米', 'LA:臂头到障碍物顶面距离|米', 'LH:总起升高度|米', 'A:总跨距|米'];
   }
-  return [
-    ['H:总起升高度', '-- 米'],
-    ['α:主臂角度', '-- °']
-  ];
+  return ['H:总起升高度|米', 'α:主臂角度|°', 'A:总跨距|米'];
+}
+
+function renderEmptyMain(calc) {
+  return mainEmptyLabels(calc).map(s => {
+    const [k, u] = s.split('|');
+    return [k, `-- ${u}`];
+  });
 }
 
 function renderEmptyResults() {
   const { calc } = getMode();
-  $('results').innerHTML = emptyMain(calc).map(([k, v]) =>
-    `<div class="res-item">${k}:<b>${v}</b></div>`
-  ).join('');
+  $('resultsMain').innerHTML = renderResultList(renderEmptyMain(calc));
+  $('resultsExtra').innerHTML = renderResultList(EMPTY_EXTRA);
 }
 
 function clampAlpha(alphaRad) {
-  if (!isFinite(alphaRad)) {
-    return { alphaRad: rad(MIN_ALPHA_DEG), alphaDeg: MIN_ALPHA_DEG, clamped: true };
+  if (!Number.isFinite(alphaRad)) {
+    return { alphaRad: rad(MIN_ALPHA_DEG), alphaDeg: MIN_ALPHA_DEG, clamped: true, invalid: false };
   }
   const d = deg(alphaRad);
-  if (!isFinite(d) || d < MIN_ALPHA_DEG) {
-    return { alphaRad: rad(MIN_ALPHA_DEG), alphaDeg: MIN_ALPHA_DEG, clamped: true };
+  if (!Number.isFinite(d) || d < 0 || d > 90) {
+    return { alphaRad: NaN, alphaDeg: NaN, clamped: false, invalid: true };
   }
-  if (d > MAX_ALPHA_DEG) {
-    return { alphaRad: rad(MAX_ALPHA_DEG), alphaDeg: MAX_ALPHA_DEG, clamped: true };
-  }
-  return { alphaRad, alphaDeg: d, clamped: false };
+  if (d < MIN_ALPHA_DEG) return { alphaRad: rad(MIN_ALPHA_DEG), alphaDeg: MIN_ALPHA_DEG, clamped: true, invalid: false };
+  if (d > MAX_ALPHA_DEG) return { alphaRad: rad(MAX_ALPHA_DEG), alphaDeg: MAX_ALPHA_DEG, clamped: true, invalid: false };
+  return { alphaRad, alphaDeg: d, clamped: false, invalid: false };
 }
 
 function solveAlphaByObstacle(X, Y, D, H, margin) {
@@ -327,120 +399,301 @@ function solveAlphaByObstacle(X, Y, D, H, margin) {
 }
 
 function boomProjection(alphaRad, boom, F, br) {
-  if (boom === 'main' || !isFinite(F)) return { projR: 0, projH: 0 };
+  if (boom === 'main' || !Number.isFinite(F) || !Number.isFinite(br)) return { projR: 0, projH: 0 };
   const a = alphaRad - br;
   return { projR: F * Math.cos(a), projH: F * Math.sin(a) };
+}
+
+function equivalentBoom(L, boom, F, br) {
+  if (boom === 'main' || !Number.isFinite(F) || !Number.isFinite(br)) return { Leff: L, phi: 0 };
+  const x = L + F * Math.cos(br);
+  const y = -F * Math.sin(br);
+  return { Leff: Math.hypot(x, y), phi: Math.atan2(y, x) };
+}
+
+function appendA1IfNeeded(mainList, X, Y, D, H, L) {
+  if (!state.marginChecked || !Number.isFinite(L) || L <= EPS) return mainList;
+  const L1 = Math.hypot(X + D, H - Y);
+  if (!Number.isFinite(L1) || L1 < EPS) return mainList;
+  mainList.push(['A1:最远跨距(i=0)', fmt(L * (X + D) / L1, '米')]);
+  return mainList;
+}
+
+function calcExtras(alphaRad, LA) {
+  if (!allExtrasFilled() || !Number.isFinite(alphaRad) || !Number.isFinite(LA)) {
+    return EMPTY_EXTRA.map(([k]) => [k, '--']);
+  }
+
+  const ropeLen = safeNum(state.ropeLen);
+  const loadWidth = safeNum(state.loadWidth);
+  const loadHeight = safeNum(state.loadHeight);
+  const hookG = safeNum(state.hookG);
+  const halfEdge = loadWidth * 0.3;
+
+  let gammaRad = 0;
+  if (ropeLen > EPS) {
+    gammaRad = safeAsin(halfEdge / ropeLen);
+    if (!Number.isFinite(gammaRad)) gammaRad = 0;
+  }
+  const adjacent = ropeLen * Math.cos(gammaRad);
+
+  const tanA = Math.tan(alphaRad);
+  const LBraw = Number.isFinite(tanA) ? tanA * (loadWidth / 2) - hookG : NaN;
+  const LC = hookG + adjacent + loadHeight;
+  const LD = LA - LBraw - LC;
+  const B = Number.isFinite(tanA) && tanA > EPS ? Math.max(0, safeDiv(LD, tanA)) : NaN;
+
+  const ropeAt30 = Number.isFinite(loadWidth) ? safeDiv(halfEdge, Math.sin(rad(30))) : NaN;
+  const ropeAt45 = Number.isFinite(loadWidth) ? safeDiv(halfEdge, Math.sin(rad(45))) : NaN;
+
+  return [
+    ['LB:最小安全活动距离', fmt(LBraw, '米')],
+    ['LC:吊钩至吊物底部垂直高度', fmt(LC, '米')],
+    ['LD:吊物至障碍物顶最大值', fmt(LD, '米')],
+    ['γ:钢丝绳夹角', fmt(deg(gammaRad), '°')],
+    ['理论钢丝绳长度(γ=30°)', fmt(ropeAt30, '米')],
+    ['理论钢丝绳长度(γ=45°)', fmt(ropeAt45, '米')],
+    ['B:吊物与吊臂水平距离', fmt(B, '米')]
+  ];
+}
+
+function calcCapacity() {
+  const rated = safeNum(state.ratedCapacity);
+  const load = safeNum(state.loadWeight);
+  if (!Number.isFinite(rated) || !Number.isFinite(load) || rated <= EPS) return { list: [], level: null };
+
+  const rigging = Number.isFinite(safeNum(state.riggingWeight)) ? safeNum(state.riggingWeight) : 0;
+  const dynFactor = Number.isFinite(safeNum(state.dynFactor)) ? safeNum(state.dynFactor) : 1.1;
+
+  const netCap = rated - rigging;
+  const staticLoad = load + rigging;
+  const totalLoad = staticLoad * dynFactor;
+  const util = safeDiv(totalLoad, netCap);
+  const utilPct = Number.isFinite(util) ? util * 100 : NaN;
+
+  let level = 'ok';
+  if (!Number.isFinite(utilPct)) level = null;
+  else if (utilPct > 100) level = 'danger';
+  else if (utilPct >= 90) level = 'critical';
+
+  const list = [
+    ['动力系数', fmt(dynFactor, '')],
+    ['净起重量(额定−吊具)', fmt(netCap, '吨')],
+    ['静吊重(吊物+吊具)', fmt(staticLoad, '吨')],
+    ['动载总吊重(静×动力系数)', fmt(totalLoad, '吨')],
+    ['负载率', fmt(utilPct, '%')],
+    ['校核结论', level === 'danger' ? '不可吊装' : level === 'critical' ? '临界吊装，需专项方案' : '可吊装']
+  ];
+  return { list, level };
+}
+
+function validateMain(calc) {
+  const { boom } = getMode();
+  const req = ['X', 'Y', 'D'];
+  if (calc === 'length') req.push('C', 'H');
+  else if (calc === 'radius') req.push('L', 'H');
+  else req.push('L');
+  if (boom === 'jib') req.push('F', 'beta');
+  if (calc !== 'height' && state.marginChecked) req.push('margin');
+
+  if (!req.every(k => Number.isFinite(safeNum(state[k])))) return false;
+
+  const L = safeNum(state.L);
+  if ((calc === 'radius' || calc === 'height') && (!Number.isFinite(L) || L <= EPS)) return false;
+  return true;
+}
+
+function solveByAlpha(alphaRad, alphaDeg, X, Y, D, H, boom, F, br, calc) {
+  const cosA = Math.cos(alphaRad);
+  const sinA = Math.sin(alphaRad);
+  if (!Number.isFinite(cosA) || !Number.isFinite(sinA) || Math.abs(cosA) < 1e-6) {
+    return { alphaRad, alphaDeg, L: NaN, C: NaN, LA: NaN, LH: NaN, R: NaN };
+  }
+
+  const { projR, projH } = boomProjection(alphaRad, boom, F, br);
+
+  if (calc === 'length') {
+    const C = safeNum(state.C);
+    const Rtarget = X + D + C;
+    const L = safeDiv(Rtarget - projR, cosA);
+    const LH = Y + L * sinA + projH;
+    const LA = LH - H;
+    return { alphaRad, alphaDeg, L, C: null, LA, LH, R: Rtarget };
+  }
+
+  const L = safeNum(state.L);
+  const R = L * cosA + projR;
+  const C = R - (X + D);
+  const LH = Y + L * sinA + projH;
+  const LA = LH - H;
+  return { alphaRad, alphaDeg, L, C, LA, LH, R };
+}
+
+function buildMainResult(calc, r, X, Y, D, H) {
+  const list = [];
+  if (calc === 'length') {
+    list.push(['α:主臂角度', fmt(r.alphaDeg, '°')]);
+    list.push(['L:吊臂长度', fmt(r.L, '米')]);
+    list.push(['LA:臂头到障碍物顶面距离', fmt(r.LA, '米')]);
+    list.push(['LH:总起升高度', fmt(r.LH, '米')]);
+    list.push(['A:总跨距', fmt(r.R, '米')]);
+  } else if (calc === 'radius') {
+    list.push(['α:主臂角度', fmt(r.alphaDeg, '°')]);
+    list.push(['C:跨障碍物距离', fmt(r.C, '米')]);
+    list.push(['LA:臂头到障碍物顶面距离', fmt(r.LA, '米')]);
+    list.push(['LH:总起升高度', fmt(r.LH, '米')]);
+    list.push(['A:总跨距', fmt(Number.isFinite(r.C) ? X + D + r.C : NaN, '米')]);
+  }
+  appendA1IfNeeded(list, X, Y, D, H, r.L);
+
+  if (state.marginChecked && list.some(([k]) => k.startsWith('A1'))) {
+    list.push(['控制跨距', '取 A 与 A1 较小值']);
+  }
+  return list;
+}
+
+function calcHeight(X, Y, D, L, boom, F, br) {
+  const R = X + D;
+  const { Leff, phi } = equivalentBoom(L, boom, F, br);
+  const alphaRad = phi + safeAcos(safeDiv(R, Leff));
+  const c = clampAlpha(alphaRad);
+  if (c.invalid) {
+    return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, R, clamped: false, invalid: true };
+  }
+  alphaRad = c.alphaRad;
+
+  const { projH } = boomProjection(alphaRad, boom, F, br);
+  const Htot = Y + L * Math.sin(alphaRad) + projH;
+  return { alphaRad, alphaDeg: deg(alphaRad), Htot, R, clamped: c.clamped, invalid: false };
 }
 
 function calcCommon(calc) {
   try {
     const { boom } = getMode();
-    const isJib = boom === 'jib';
     const X = safeNum(state.X), Y = safeNum(state.Y), D = safeNum(state.D);
-    const F = isJib ? safeNum(state.F) : 0;
-    const beta = isJib ? safeNum(state.beta) : 0;
-    if (isJib && (!isFinite(F) || !isFinite(beta))) return emptyMain(calc);
-    const br = rad(isJib ? beta : 0);
+    const F = safeNum(state.F, 0), beta = safeNum(state.beta, 0);
+    const br = rad(Number.isFinite(beta) ? beta : 0);
     const margin = state.marginChecked ? safeNum(state.margin, 0) : 0;
 
     if (calc === 'height') {
       const L = safeNum(state.L);
-      if (![X, Y, D, L].every(isFinite) || L <= EPS) return emptyMain('height');
-
-      const R = X + D;
-      let alphaRad;
-      if (!isJib) {
-        const cosVal = safeDiv(R, L);
-        if (!isFinite(cosVal) || cosVal > 1 + EPS || cosVal < -1) return emptyMain('height');
-        alphaRad = safeAcos(cosVal);
-      } else {
-        const A = L + F * Math.cos(br);
-        const B = F * Math.sin(br);
-        const M = Math.hypot(A, B);
-        if (M <= EPS) return emptyMain('height');
-        const cosVal = safeDiv(R, M);
-        if (!isFinite(cosVal) || cosVal > 1 + EPS || cosVal < -1) return emptyMain('height');
-        const phi = Math.atan2(B, A);
-        alphaRad = phi + safeAcos(cosVal);
+      if (![X, Y, D, L].every(Number.isFinite) || L <= EPS) {
+        return { main: renderEmptyMain('height'), extra: [], clamped: false, invalid: false };
       }
-
-      const c = clampAlpha(alphaRad);
-      const { projH } = boomProjection(c.alphaRad, boom, F, br);
-      const Htot = Y + L * Math.sin(c.alphaRad) + projH;
-      return [
-        ['H:总起升高度', fmt(Htot, '米')],
-        ['α:主臂角度', fmt(c.alphaDeg, '°')]
-      ];
+      const r = calcHeight(X, Y, D, L, boom, F, br);
+      if (r.invalid) return { main: renderEmptyMain('height'), extra: [], clamped: false, invalid: true };
+      return {
+        main: [
+          ['H:总起升高度', fmt(r.Htot, '米')],
+          ['α:主臂角度', fmt(r.alphaDeg, '°')],
+          ['A:总跨距', fmt(r.R, '米')]
+        ],
+        extra: calcExtras(r.alphaRad, r.Htot),
+        clamped: r.clamped,
+        invalid: false
+      };
     }
 
     const H = safeNum(state.H);
-    if (![X, Y, D, H, margin].every(isFinite)) return emptyMain(calc);
-
-    const { alphaRad, alphaDeg } = solveAlphaByObstacle(X, Y, D, H, margin);
-    const cosA = Math.cos(alphaRad);
-    const sinA = Math.sin(alphaRad);
-    if (!isFinite(cosA) || !isFinite(sinA) || Math.abs(cosA) < 1e-6) {
-      return emptyMain(calc);
+    if (![X, Y, D, H, margin].every(Number.isFinite)) {
+      return { main: renderEmptyMain(calc), extra: [], clamped: false, invalid: false };
     }
 
-    const { projR, projH } = boomProjection(alphaRad, boom, F, br);
-
-    if (calc === 'length') {
-      const C = safeNum(state.C);
-      if (!isFinite(C)) return emptyMain('length');
-      const Rtarget = X + D + C;
-      const L = safeDiv(Rtarget - projR, cosA);
-      if (!isFinite(L) || L <= EPS) return emptyMain('length');
-      const LH = Y + L * sinA + projH;
-      const LA = LH - H;
-      return [
-        ['α:主臂角度', fmt(alphaDeg, '°')],
-        ['L:吊臂长度', fmt(L, '米')],
-        ['LA:臂头到障碍物顶面距离', fmt(LA, '米')],
-        ['LH:总起升高度', fmt(LH, '米')]
-      ];
-    }
-
-    if (calc === 'radius') {
-      const L = safeNum(state.L);
-      if (!isFinite(L) || L <= EPS) return emptyMain('radius');
-      const R = L * cosA + projR;
-      const C = R - (X + D);
-      const LH = Y + L * sinA + projH;
-      const LA = LH - H;
-      return [
-        ['α:主臂角度', fmt(alphaDeg, '°')],
-        ['C:跨障碍物距离', fmt(C, '米')],
-        ['LA:臂头到障碍物顶面距离', fmt(LA, '米')],
-        ['LH:总起升高度', fmt(LH, '米')]
-      ];
-    }
-
-    return emptyMain(calc);
+    const sol = solveAlphaByObstacle(X, Y, D, H, margin);
+    if (sol.invalid) return { main: renderEmptyMain(calc), extra: [], clamped: false, invalid: true };
+    const r = solveByAlpha(sol.alphaRad, sol.alphaDeg, X, Y, D, H, boom, F, br, calc);
+    return {
+      main: buildMainResult(calc, r, X, Y, D, H),
+      extra: calcExtras(r.alphaRad, r.LA),
+      clamped: sol.clamped,
+      invalid: false
+    };
   } catch {
-    return emptyMain(calc);
+    return { main: renderEmptyMain(calc), extra: [], clamped: false, invalid: false };
   }
 }
 
+function renderResultList(list) {
+  if (!Array.isArray(list)) return '';
+  return list.map(([k, v]) => `<div class="res-item">${k}<b>${v}</b></div>`).join('');
+}
+
+function renderCapacity(res) {
+  const wrap = $('capacityWrap');
+  if (!res || !res.list.length) {
+    wrap.style.display = 'none';
+    return;
+  }
+  wrap.style.display = 'block';
+  const cls = res.level === 'danger' ? 'danger' : res.level === 'critical' ? 'critical' : '';
+  $('resultsCapacity').innerHTML = res.list.map(([k, v]) => {
+    const isConc = k === '校核结论';
+    return `<div class="res-item ${isConc ? cls : ''}">${k}<b>${v}</b></div>`;
+  }).join('');
+}
+
 function calculate() {
-  saveInputs();
-  const { calc } = getMode();
-  const res = calcCommon(calc);
-  $('results').innerHTML = res.map(([k, v]) =>
-    `<div class="res-item">${k}:<b>${v}</b></div>`
-  ).join('');
+  const warn = $('warnBox');
+  try {
+    saveInputs();
+    const { calc } = getMode();
+
+    if (!validateMain(calc)) {
+      warn.textContent = '请填写完整数据';
+      warn.classList.remove('danger');
+      warn.classList.add('show');
+      return;
+    }
+
+    const result = calcCommon(calc);
+
+    if (result.invalid) {
+      warn.textContent = '当前参数下障碍物不可达（解析角度 <0° 或 >90°），请检查 D/H/X/Y 或臂长';
+      warn.classList.add('danger', 'show');
+      renderEmptyResults();
+      $('capacityWrap').style.display = 'none';
+      return;
+    }
+
+    $('resultsMain').innerHTML = renderResultList(result.main);
+    $('resultsExtra').innerHTML = renderResultList(
+      result.extra?.length ? result.extra : EMPTY_EXTRA
+    );
+
+    const cap = calcCapacity();
+    renderCapacity(cap);
+
+    if (cap.level === 'danger') {
+      warn.textContent = '起重量校核不通过：动载总吊重超过净起重量，不可吊装';
+      warn.classList.add('danger', 'show');
+    } else if (result.clamped) {
+      warn.textContent = `主臂角度超出 ${MIN_ALPHA_DEG}°～${MAX_ALPHA_DEG}° 范围，已按边界值计算，请检查输入参数`;
+      warn.classList.remove('danger');
+      warn.classList.add('show');
+    } else if (cap.level === 'critical') {
+      warn.textContent = '负载率 ≥ 90%，属临界吊装，需专项方案';
+      warn.classList.remove('danger');
+      warn.classList.add('show');
+    } else {
+      warn.classList.remove('show', 'danger');
+    }
+  } catch {
+    warn.textContent = '计算异常，请检查输入数据';
+    warn.classList.add('danger', 'show');
+    renderEmptyResults();
+    $('capacityWrap').style.display = 'none';
+  }
 }
 
 $('boomType').onchange = () => {
-  saveInputs();
-  updateDiagram();
-  buildFields();
-  renderEmptyResults();
+  saveInputs(); updateDiagram(); buildFields(); renderEmptyResults();
+  $('capacityWrap').style.display = 'none';
+  $('warnBox').classList.remove('show', 'danger');
 };
 $('calcType').onchange = () => {
-  saveInputs();
-  buildFields();
-  renderEmptyResults();
+  saveInputs(); buildFields(); renderEmptyResults();
+  $('capacityWrap').style.display = 'none';
+  $('warnBox').classList.remove('show', 'danger');
 };
 
 updateDiagram();
