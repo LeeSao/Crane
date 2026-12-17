@@ -236,8 +236,9 @@ function updateDiagram() {
 function fieldHTML(key, value) {
   const d = FIELD_DEFS[key];
   const id = INPUT_ID(key);
+  const displayKey = key === 'hookG' ? 'G' : key === 'beta' ? 'β' : key;
   return `<div class="field">
-    <label for="${id}">${key === 'hookG' ? 'G' : key}:${d.label}</label>
+    <label for="${id}">${displayKey}:${d.label}</label>
     <div class="input-wrap">
       <input id="${id}" inputmode="decimal" placeholder="请输入" value="${value ?? ''}">
       <span>${d.unit}</span>
