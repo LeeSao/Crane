@@ -652,4 +652,135 @@ function calcCommon(calc) {
     if (calc === 'height') {
       const L = safeNum(state.L);
       if (![X, Y, D, L].every(Number.isFinite) || L <= EPS) {
-        return { main: renderEmptyMain('height'), extra: [], clamped: false,
+        return { main: renderEmptyMain('height'), extra: [], clamped: false, invalid: false };
+      }
+      const r = calcHeight(X, Y, D, L, boom, F, br);
+      if (r.invalid) return { main: renderEmptyMain('height'), extra: [], clamped: false, invalid: true };
+      return {
+        main: [
+          ['H:总起升高度', fmt(r.Htot, '米')],
+          ['α:主臂角度', fmt(r.alphaDeg, '°')],
+          ['A:总跨距', fmt(r.R, '米')]
+        ],
+        extra: calcExtras(r.alphaRad, r.Htot),
+        clamped: r.clamped,
+        invalid: false
+      };
+    }
+
+    const H = safeNum(state.H);
+    if (![X, Y, D, H, margin].every(Number.isFinite)) {
+      return { main: renderEmptyMain(calc), extra: [], clamped: false, invalid: false };
+    }
+
+    const sol = solveAlphaByObstacle(X, Y, D, H, margin);
+    if (sol.invalid) return { main: renderEmptyMain(calc), extra: [], clamped: false, invalid: true };
+    const r = solveByAlpha(sol.alphaRad, sol.alphaDeg, X, Y, D, H, boom, F, br, calc);
+    return {
+      main: buildMainResult(calc, r, X, Y, D, H),
+      extra: calcExtras(r.alphaRad, r.LA),
+      clamped: sol.clamped,
+      invalid: false
+    };
+  } catch {
+    return { main: renderEmptyMain(calc), extra: [], clamped: false, invalid: false };
+  }
+}
+
+function renderResultList(list) {
+  if (!Array.isArray(list)) return '';
+  return list.map(([k, v]) => `<div class="res-item">${k}<b>${v}</b></div>`).join('');
+}
+
+function renderCapacity(res) {
+  const wrap = $('capacityWrap');
+  if (!res || !res.list.length) {
+    wrap.style.display = 'none';
+    return;
+  }
+  wrap.style.display = 'block';
+  const cls = res.level === 'danger' ? 'danger' : res.level === 'critical' ? 'critical' : '';
+  $('resultsCapacity').innerHTML = res.list.map(([k, v]) => {
+    const isConc = k === '校核结论';
+    return `<div class="res-item ${isConc ? cls : ''}">${k}<b>${v}</b></div>`;
+  }).join('');
+}
+
+function calculate() {
+  const warn = $('warnBox');
+  try {
+    saveInputs();
+    const { calc } = getMode();
+
+    if (!validateMain(calc)) {
+      warn.textContent = '请填写完整数据';
+      warn.classList.remove('danger');
+      warn.classList.add('show');
+      return;
+    }
+
+    const result = calcCommon(calc);
+
+    if (result.invalid) {
+      warn.textContent = '当前参数下障碍物不可达（解析角度 <0° 或 >90°），请检查 D/H/X/Y 或臂长';
+      warn.classList.add('danger', 'show');
+      renderEmptyResults();
+      $('capacityWrap').style.display = 'none';
+      return;
+    }
+
+    $('resultsMain').innerHTML = renderResultList(result.main);
+    $('resultsExtra').innerHTML = renderResultList(
+      result.extra?.length ? result.extra : EMPTY_EXTRA
+    );
+
+    const cap = calcCapacity();
+    renderCapacity(cap);
+
+    if (cap.level === 'danger') {
+      warn.textContent = '起重量校核不通过：动载总吊重超过净起重量，不可吊装';
+      warn.classList.add('danger', 'show');
+    } else if (result.clamped) {
+      warn.textContent = `主臂角度超出 ${MIN_ALPHA_DEG}°～${MAX_ALPHA_DEG}° 范围，已按边界值计算，请检查输入参数`;
+      warn.classList.remove('danger');
+      warn.classList.add('show');
+    } else if (cap.level === 'critical') {
+      warn.textContent = '负载率 ≥ 90%，属临界吊装，需专项方案';
+      warn.classList.remove('danger');
+      warn.classList.add('show');
+    } else {
+      warn.classList.remove('show', 'danger');
+    }
+  } catch {
+    warn.textContent = '计算异常，请检查输入数据';
+    warn.classList.add('danger', 'show');
+    renderEmptyResults();
+    $('capacityWrap').style.display = 'none';
+  }
+}
+
+$('boomType').onchange = () => {
+  saveInputs(); updateDiagram(); buildFields(); renderEmptyResults();
+  $('capacityWrap').style.display = 'none';
+  $('warnBox').classList.remove('show', 'danger');
+};
+$('calcType').onchange = () => {
+  saveInputs(); buildFields(); renderEmptyResults();
+  $('capacityWrap').style.display = 'none';
+  $('warnBox').classList.remove('show', 'danger');
+};
+
+updateDiagram();
+buildFields();
+renderEmptyResults();
+initExtraResultToggle();
+syncExtraCollapse();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
