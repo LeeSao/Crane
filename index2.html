@@ -209,6 +209,7 @@ const DEFAULT_STATE = {
 };
 
 let state = { ...DEFAULT_STATE };
+// extra 同时控制“附加参数”输入区与“附加参数结果”结果区的折叠状态
 const collapseState = { extra: true, capacity: true }; // true=折叠
 
 const FIELD_DEFS = {
@@ -232,6 +233,23 @@ const FIELD_DEFS = {
 
 const INPUT_ID = key => (key === 'hookG' ? 'in_G' : `in_${key}`);
 const getMode = () => ({ boom: $('boomType').value, calc: $('calcType').value });
+
+/* ====== 折叠状态统一同步：输入区“附加参数” <-> 结果区“附加参数结果” ====== */
+function syncExtraCollapse() {
+  const collapsed = collapseState.extra;
+
+  // 输入区的“附加参数”
+  const inHead = document.querySelector('.collapse-head[data-collapse="extra"]');
+  const inBody = document.querySelector('.collapse-body[data-body="extra"]');
+  if (inHead) inHead.classList.toggle('collapsed', collapsed);
+  if (inBody) inBody.classList.toggle('hidden', collapsed);
+
+  // 结果区的“附加参数结果”
+  const outHead = document.querySelector('[data-extra-toggle]');
+  const outBody = $('extraBody');
+  if (outHead) outHead.classList.toggle('collapsed', collapsed);
+  if (outBody) outBody.classList.toggle('hidden', collapsed);
+}
 
 function updateDiagram() {
   const boom = $('boomType').value;
@@ -326,22 +344,34 @@ function buildFields() {
     head.addEventListener('click', () => {
       const key = head.dataset.collapse;
       collapseState[key] = !collapseState[key];
-      head.classList.toggle('collapsed', collapseState[key]);
-      const body = box.querySelector(`.collapse-body[data-body="${key}"]`);
-      body?.classList.toggle('hidden', collapseState[key]);
+      if (key === 'extra') {
+        // 关键：附加参数折叠时，结果区“附加参数结果”同步折叠/展开
+        syncExtraCollapse();
+      } else {
+        head.classList.toggle('collapsed', collapseState[key]);
+        const body = box.querySelector(`.collapse-body[data-body="${key}"]`);
+        body?.classList.toggle('hidden', collapseState[key]);
+      }
     });
   });
+
+  // 重建 DOM 后，确保结果区折叠状态与输入区一致
+  syncExtraCollapse();
 }
 
-// 新增：附加参数结果折叠切换
+// 结果区“附加参数结果”折叠头：与输入区“附加参数”联动
 function initExtraResultToggle() {
   const head = document.querySelector('[data-extra-toggle]');
   const body = $('extraBody');
   if (!head || !body) return;
+
   head.addEventListener('click', () => {
-    const collapsed = head.classList.toggle('collapsed');
-    body.classList.toggle('hidden', collapsed);
+    // 反向联动：点击结果区折叠头，也同步输入区“附加参数”
+    collapseState.extra = !collapseState.extra;
+    syncExtraCollapse();
   });
+
+  syncExtraCollapse();
 }
 
 function saveInputs() {
@@ -730,6 +760,7 @@ updateDiagram();
 buildFields();
 renderEmptyResults();
 initExtraResultToggle();
+syncExtraCollapse();
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
