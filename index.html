@@ -18,6 +18,10 @@
 <link rel="icon" type="image/png" href="./icon.png">
 <link rel="manifest" href="./manifest.webmanifest">
 
+<!-- 预加载两张工况示意图，SW 首次安装期间也能尽快拿到 -->
+<link rel="preload" as="image" href="./main.png" type="image/png">
+<link rel="preload" as="image" href="./jib.png"  type="image/png">
+
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
@@ -130,7 +134,9 @@
 <div class="main-layout">
   <div class="left">
     <div class="diagram-box card" style="margin-bottom:12px">
-      <img id="diagramImg" src="./main.png" alt="工况示意图">
+      <!-- 断网兜底：onerror 换成内联 SVG，避免裂图 -->
+      <img id="diagramImg" src="./main.png" alt="工况示意图"
+           onerror="window.__diagError&&window.__diagError(this)">
       <div class="diagram-tag" id="diagramTag">图一：主臂工况示意图</div>
     </div>
 
@@ -185,6 +191,20 @@ const MAX_ALPHA_DEG = 82;
 const MAX_VALID_NUM = 1e9;
 const EPS = 1e-8;
 
+/* ---------- 示意图断网兜底 SVG ---------- */
+const FALLBACK_SVG =
+  'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200">' +
+      '<rect width="300" height="200" fill="#eef0f4"/>' +
+      '<text x="150" y="100" text-anchor="middle" fill="#888" font-size="15">示意图加载失败</text>' +
+      '<text x="150" y="122" text-anchor="middle" fill="#aaa" font-size="12">请检查 sw.js 中 base64 是否已填入</text>' +
+    '</svg>'
+  );
+window.__diagError = function (img) {
+  img.onerror = null;
+  img.src = FALLBACK_SVG;
+};
+
 const safeNum = (v, fallback = NaN) => {
   if (v === '' || v == null) return fallback;
   const n = Number(String(v).trim());
@@ -209,8 +229,7 @@ const DEFAULT_STATE = {
 };
 
 let state = { ...DEFAULT_STATE };
-// extra 同时控制“附加参数”输入区与“附加参数结果”结果区的折叠状态
-const collapseState = { extra: true, capacity: true }; // true=折叠
+const collapseState = { extra: true, capacity: true };
 
 const FIELD_DEFS = {
   X: { label: '主臂铰轴到回转中心距离', unit: '米' },
@@ -234,17 +253,14 @@ const FIELD_DEFS = {
 const INPUT_ID = key => (key === 'hookG' ? 'in_G' : `in_${key}`);
 const getMode = () => ({ boom: $('boomType').value, calc: $('calcType').value });
 
-/* ====== 折叠状态统一同步：输入区“附加参数” <-> 结果区“附加参数结果” ====== */
 function syncExtraCollapse() {
   const collapsed = collapseState.extra;
 
-  // 输入区的“附加参数”
   const inHead = document.querySelector('.collapse-head[data-collapse="extra"]');
   const inBody = document.querySelector('.collapse-body[data-body="extra"]');
   if (inHead) inHead.classList.toggle('collapsed', collapsed);
   if (inBody) inBody.classList.toggle('hidden', collapsed);
 
-  // 结果区的“附加参数结果”
   const outHead = document.querySelector('[data-extra-toggle]');
   const outBody = $('extraBody');
   if (outHead) outHead.classList.toggle('collapsed', collapsed);
@@ -253,7 +269,9 @@ function syncExtraCollapse() {
 
 function updateDiagram() {
   const boom = $('boomType').value;
-  $('diagramImg').src = boom === 'main' ? './main.png' : './jib.png';
+  const img = $('diagramImg');
+  img.onerror = function () { window.__diagError(this); };
+  img.src = boom === 'main' ? './main.png' : './jib.png';
   $('diagramTag').textContent = boom === 'main' ? '图一：主臂工况示意图' : '图二：固定副臂工况示意图';
 }
 
@@ -345,7 +363,6 @@ function buildFields() {
       const key = head.dataset.collapse;
       collapseState[key] = !collapseState[key];
       if (key === 'extra') {
-        // 关键：附加参数折叠时，结果区“附加参数结果”同步折叠/展开
         syncExtraCollapse();
       } else {
         head.classList.toggle('collapsed', collapseState[key]);
@@ -355,18 +372,15 @@ function buildFields() {
     });
   });
 
-  // 重建 DOM 后，确保结果区折叠状态与输入区一致
   syncExtraCollapse();
 }
 
-// 结果区“附加参数结果”折叠头：与输入区“附加参数”联动
 function initExtraResultToggle() {
   const head = document.querySelector('[data-extra-toggle]');
   const body = $('extraBody');
   if (!head || !body) return;
 
   head.addEventListener('click', () => {
-    // 反向联动：点击结果区折叠头，也同步输入区“附加参数”
     collapseState.extra = !collapseState.extra;
     syncExtraCollapse();
   });
