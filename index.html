@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>吊臂计算器（离线版）</title>
 
-<!-- iOS / PWA 元信息 -->
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -31,13 +30,12 @@
   .topbar { display: flex; flex-direction: column; gap: 6px; }
   .title-row h1 { font-size: 17px; color: #1f6fff; margin: 0; white-space: nowrap; }
   .title-note { font-size: 12px; color: #888; line-height: 1.3; }
-  .select-row {
-    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 4px;
-  }
+  .select-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 4px; }
   select {
-    font-size: 13px; padding: 8px 6px; border: 1px solid #d7dbe3;
-    border-radius: 8px; background: #fff; width: 100%;
-    min-width: 0; text-overflow: ellipsis;
+    font-size: 15px; height: 40px; padding: 0 8px;
+    border: 1px solid #d7dbe3; border-radius: 8px;
+    background: #fff; width: 100%; min-width: 0;
+    text-overflow: ellipsis;
   }
   .main-layout { display: flex; flex-direction: column; gap: 12px; }
   .diagram-box {
@@ -54,19 +52,55 @@
   .res-item.critical b { color: #d25a00; }
   .res-item.danger b { color: #d90000; }
   .result-divider { border-top: 1px solid #d6e4ff; margin: 12px 0 10px; }
-  .fields { display: grid; grid-template-columns: 1fr; gap: 10px; }
-  .field label { display: block; font-size: 13px; color: #333; margin-bottom: 4px; font-weight: 600; }
-  .input-wrap { display: flex; align-items: center; gap: 6px; }
+
+  .fields { display: grid; grid-template-columns: 1fr; gap: 10px 12px; }
+  .fields.main-fields,
+  .fields.extra-fields,
+  .fields.capacity-fields {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .field { min-width: 0; display: flex; flex-direction: column; }
+  .field label {
+    display: block; font-size: 13px; color: #333;
+    margin-bottom: 4px; font-weight: 600;
+    line-height: 1.25;
+    min-height: 32px;
+    display: flex;
+    align-items: flex-end;
+  }
+  .input-wrap {
+    display: flex; align-items: center; gap: 6px;
+    height: 40px;
+  }
   input[type=text], input[type=number] {
-    font-size: 14px; padding: 8px 10px; border: 1px solid #d7dbe3;
-    border-radius: 8px; background: #fff; width: 100%;
+    font-size: 15px; height: 40px; padding: 0 10px;
+    border: 1px solid #d7dbe3; border-radius: 8px;
+    background: #fff; width: 100%; min-width: 0;
+  }
+  input:disabled {
+    background: #f3f5f8;
+    color: #aaa;
   }
   .input-wrap span { font-size: 13px; color: #666; white-space: nowrap; }
-  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-top: 4px; }
-  .check input { width: auto; }
+
+  .check-field { min-width: 0; }
+  .check-field label.check {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 13px; font-weight: 600; color: #333;
+    margin-bottom: 4px;
+    min-height: 32px;
+    line-height: 1.25;
+  }
+  .check-field .check input {
+    width: auto; height: auto; margin: 0;
+    font-size: 13px;
+  }
+
   .btns { display: flex; gap: 10px; margin-top: 14px; }
   button {
-    flex: 1; padding: 11px; border: none; border-radius: 8px;
+    flex: 1; height: 44px; padding: 0 10px;
+    border: none; border-radius: 8px;
     font-size: 15px; font-weight: 600; cursor: pointer;
   }
   .reset { background: #fff; border: 1px solid #999; color: #333; }
@@ -92,14 +126,20 @@
     transition: transform .2s ease;
   }
   .collapse-head.collapsed .arrow { transform: rotate(-90deg); }
-  .collapse-body { grid-column: 1 / -1; display: contents; }
+
+  .collapse-body {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+    padding-top: 4px;
+  }
   .collapse-body.hidden { display: none; }
 
   @media(min-width:760px){
     .main-layout { flex-direction: row; align-items: flex-start; }
     .left { flex: 1.2; }
     .right { flex: 1; }
-    .fields { grid-template-columns: 1fr 1fr; }
   }
 </style>
 </head>
@@ -163,7 +203,7 @@
       </select>
     </div>
 
-    <div class="fields" id="fields"></div>
+    <div class="fields main-fields" id="fields"></div>
 
     <div class="btns">
       <button class="reset" onclick="resetInputs()">重置</button>
@@ -184,7 +224,6 @@ const MAX_ALPHA_DEG = 82;
 const MAX_VALID_NUM = 1e9;
 const EPS = 1e-8;
 
-/* ===== 图片 Base64（由 img-fallback.js 注入）===== */
 const MAIN_PNG_B64 = self.MAIN_PNG_B64 || '';
 const JIB_PNG_B64  = self.JIB_PNG_B64  || '';
 
@@ -240,7 +279,7 @@ const FIELD_DEFS = {
   L: { label: '吊臂长度', unit: '米' },
   F: { label: '副臂长度', unit: '米' },
   beta: { label: '副臂安装角度', unit: '°' },
-  ropeLen: { label: '钢丝绳长度（γ斜边）', unit: '米' },
+  ropeLen: { label: '钢丝绳长度', unit: '米' },
   loadWidth: { label: '吊物平面长度', unit: '米' },
   loadHeight: { label: '吊物高度', unit: '米' },
   hookG: { label: '吊钩高度', unit: '米' },
@@ -255,7 +294,6 @@ const getMode = () => ({ boom: $('boomType').value, calc: $('calcType').value })
 
 function syncExtraCollapse() {
   const collapsed = collapseState.extra;
-
   const inHead = document.querySelector('.collapse-head[data-collapse="extra"]');
   const inBody = document.querySelector('.collapse-body[data-body="extra"]');
   if (inHead) inHead.classList.toggle('collapsed', collapsed);
@@ -310,12 +348,12 @@ function buildFields() {
   let html = keys.map(k => fieldHTML(k, state[k])).join('');
 
   if (calc !== 'height') {
-    html += `<div class="field">
+    html += `<div class="field check-field">
       <label class="check" for="chkMargin">
         <input type="checkbox" id="chkMargin" ${state.marginChecked ? 'checked' : ''}>
         i:臂架与障碍物干涉余量
       </label>
-      <div class="input-wrap" style="margin-top:6px">
+      <div class="input-wrap">
         <input id="in_margin" inputmode="decimal" enterkeyhint="next" placeholder="请输入" value="${state.margin ?? ''}"
           ${state.marginChecked ? '' : 'disabled'}>
         <span>米</span>
@@ -358,7 +396,6 @@ function buildFields() {
     el.addEventListener('change', sync);
   });
 
-  // 回车 / 换行：跳到下一个可用输入框，最后一个触发计算
   box.querySelectorAll('input').forEach(el => {
     el.addEventListener('keydown', e => {
       if (e.key !== 'Enter') return;
@@ -376,7 +413,6 @@ function buildFields() {
     });
   });
 
-  // 最后一个可用输入框显示“完成”
   const focusable = Array.from(box.querySelectorAll('input:not([disabled])'));
   const last = focusable[focusable.length - 1];
   if (last) last.setAttribute('enterkeyhint', 'done');
