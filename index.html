@@ -282,7 +282,7 @@ function fieldHTML(key, value) {
   return `<div class="field">
     <label for="${id}">${displayKey}:${d.label}</label>
     <div class="input-wrap">
-      <input id="${id}" inputmode="decimal" placeholder="请输入" value="${value ?? ''}">
+      <input id="${id}" inputmode="decimal" enterkeyhint="next" placeholder="请输入" value="${value ?? ''}">
       <span>${d.unit}</span>
     </div>
   </div>`;
@@ -316,7 +316,7 @@ function buildFields() {
         i:臂架与障碍物干涉余量
       </label>
       <div class="input-wrap" style="margin-top:6px">
-        <input id="in_margin" inputmode="decimal" placeholder="请输入" value="${state.margin ?? ''}"
+        <input id="in_margin" inputmode="decimal" enterkeyhint="next" placeholder="请输入" value="${state.margin ?? ''}"
           ${state.marginChecked ? '' : 'disabled'}>
         <span>米</span>
       </div>
@@ -357,6 +357,29 @@ function buildFields() {
     el.addEventListener('input', sync);
     el.addEventListener('change', sync);
   });
+
+  // 回车 / 换行：跳到下一个可用输入框，最后一个触发计算
+  box.querySelectorAll('input').forEach(el => {
+    el.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+
+      const inputs = Array.from(box.querySelectorAll('input:not([disabled])'));
+      const idx = inputs.indexOf(el);
+
+      if (idx >= 0 && idx < inputs.length - 1) {
+        inputs[idx + 1].focus();
+        inputs[idx + 1].select?.();
+      } else {
+        calculate();
+      }
+    });
+  });
+
+  // 最后一个可用输入框显示“完成”
+  const focusable = Array.from(box.querySelectorAll('input:not([disabled])'));
+  const last = focusable[focusable.length - 1];
+  if (last) last.setAttribute('enterkeyhint', 'done');
 
   box.querySelectorAll('.collapse-head').forEach(head => {
     head.addEventListener('click', () => {
