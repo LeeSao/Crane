@@ -1,0 +1,39 @@
+name: Build offline assets
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'main.png'
+      - 'jib.png'
+      - 'build.js'
+      - 'sw.js'
+      - 'index.html'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Generate img-fallback.js and bump sw version
+        run: node build.js
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add img-fallback.js sw.js
+          git diff --cached --quiet || git commit -m "chore: update img-fallback and bump sw cache"
+          git push
