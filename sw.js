@@ -1,6 +1,6 @@
 importScripts('./img-fallback.js');
 
-const CACHE = 'diaobi-v6.7.1';
+const CACHE = 'diaobi-v6.8.0';
 
 const ASSETS = [
   './',
