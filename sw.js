@@ -1,6 +1,6 @@
 importScripts('./img-fallback.js');
 
-const CACHE = 'diaobi-v6.9.0';
+const CACHE = 'diaobi-v6.1.0';
 
 const ASSETS = [
   './',
@@ -8,12 +8,16 @@ const ASSETS = [
   './manifest.webmanifest',
   './icon.png',
   './main.png',
+  './main1.png',
   './jib.png',
+  './jib1.png',
   './img-fallback.js'
 ];
 
-const MAIN_PNG_B64 = self.MAIN_PNG_B64 || '';
-const JIB_PNG_B64  = self.JIB_PNG_B64  || '';
+const MAIN_PNG_B64  = self.MAIN_PNG_B64  || '';
+const MAIN1_PNG_B64 = self.MAIN1_PNG_B64 || '';
+const JIB_PNG_B64   = self.JIB_PNG_B64   || '';
+const JIB1_PNG_B64  = self.JIB1_PNG_B64  || '';
 
 function b64ToBlob(dataUrl, mime) {
   const base64 = dataUrl.split(',')[1] || '';
@@ -86,8 +90,12 @@ self.addEventListener('fetch', e => {
       }
 
       if (/\.(png|jpg|jpeg|webp|svg)$/i.test(url.pathname)) {
-        const isJib = /jib\.png$/i.test(url.pathname);
-        const b64 = isJib ? JIB_PNG_B64 : MAIN_PNG_B64;
+        let b64 = '';
+        if (/main1\.png$/i.test(url.pathname)) b64 = MAIN1_PNG_B64;
+        else if (/jib1\.png$/i.test(url.pathname)) b64 = JIB1_PNG_B64;
+        else if (/jib\.png$/i.test(url.pathname)) b64 = JIB_PNG_B64;
+        else b64 = MAIN_PNG_B64;
+
         if (b64) {
           const mime = b64.slice(5, b64.indexOf(';'));
           return new Response(b64ToBlob(b64, mime), {
@@ -95,8 +103,8 @@ self.addEventListener('fetch', e => {
           });
         }
 
-        const img = await caches.match('./main.png');
-        if (img) return img;
+        const fallback = await caches.match('./main.png');
+        if (fallback) return fallback;
       }
 
       return new Response('', { status: 404 });
