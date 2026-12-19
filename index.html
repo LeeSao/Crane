@@ -35,7 +35,6 @@
   }
   .topbar { display: flex; flex-direction: column; gap: 6px; }
   .title-row h1 { font-size: 17px; color: #1f6fff; margin: 0; white-space: nowrap; }
-  .title-note { font-size: 12px; color: #888; line-height: 1.3; }
   .select-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 4px; }
   select {
     font-size: 16px; height: 40px; padding: 0 8px;
@@ -121,6 +120,14 @@
   .warn.show { display: block; }
   .warn.danger { background: #ffecec; border-color: #ffb3b3; color: #d90000; }
 
+  .bottom-note {
+    margin-top: 12px;
+    font-size: 12px;
+    color: #9aa0a6;
+    line-height: 1.65;
+    white-space: pre-line;
+  }
+
   .collapse-head {
     display: flex; align-items: center; justify-content: space-between;
     cursor: pointer; user-select: none;
@@ -144,6 +151,28 @@
   }
   .collapse-body.hidden { display: none; }
 
+  /* 图三风格 Toast */
+  .toast {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(60, 60, 60, 0.92);
+    color: #fff;
+    padding: 12px 18px;
+    border-radius: 8px;
+    font-size: 15px;
+    line-height: 1.4;
+    text-align: center;
+    z-index: 9999;
+    max-width: 82%;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity .2s ease;
+    box-shadow: 0 4px 12px rgba(0,0,0,.22);
+  }
+  .toast.show { opacity: 1; }
+
   @media(min-width:760px){
     .main-layout { flex-direction: row; align-items: flex-start; }
     .left { flex: 1.2; }
@@ -158,7 +187,6 @@
     <div class="title-row">
       <h1>吊臂计算器</h1>
     </div>
-    <div class="title-note">计算结果为理论数据，仅供参考</div>
     <div class="select-row">
       <select id="boomType">
         <option value="main">主臂工况</option>
@@ -218,8 +246,14 @@
       <button class="calc" onclick="calculate()">开始计算</button>
     </div>
     <div class="warn" id="warnBox">请填写完整数据</div>
+
+    <div class="bottom-note">说明：
+1、计算结果为理论值，仅供参考；
+2、计算结果不考虑臂架挠度。</div>
   </div>
 </div>
+
+<div class="toast" id="toast"></div>
 
 <script src="./img-fallback.js"></script>
 <script>
@@ -245,6 +279,18 @@ const FALLBACK_SVG =
     '</svg>'
   );
 
+let toastTimer = null;
+function showToast(msg, duration = 1800) {
+  const el = $('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    el.classList.remove('show');
+  }, duration);
+}
+
 function setDiagram(src, fallback) {
   const img = $('diagramImg');
   img.onerror = function () {
@@ -269,7 +315,8 @@ const safeDiv = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(b
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 const DEFAULT_STATE = {
-  X: '2', Y: '3', D: '', C: '', H: '',
+  X: '2', Y: '3', A: '',
+  D: '', C: '', H: '',
   marginChecked: false, margin: '',
   L: '', F: '', beta: '',
   ropeLen: '', loadWidth: '', loadHeight: '', hookG: '3',
@@ -283,9 +330,10 @@ const collapseState = { extra: true, capacity: true };
 const FIELD_DEFS = {
   X: { label: '主臂铰轴到回转中心距离', unit: '米' },
   Y: { label: '主臂铰轴到地面垂直高度', unit: '米' },
+  A: { label: '作业半径', unit: '米' },
   D: { label: '回转中心到障碍物距离', unit: '米' },
   C: { label: '跨障碍物距离', unit: '米' },
-  H: { label: '障碍物高度', unit: '米' },
+  H: { label: '总起升高度', unit: '米' },
   L: { label: '吊臂长度', unit: '米' },
   F: { label: '副臂长度', unit: '米' },
   beta: { label: '副臂安装角度', unit: '°' },
@@ -323,31 +371,31 @@ function updateDiagram() {
   const { boom, calc } = getMode();
   const isHeight = calc === 'height';
 
-  let src, fb, tag;
+  let src, fallback, tag;
 
-  if (boom === 'main') {
-    if (isHeight) {
-      src = './main1.png';
-      fb = MAIN1_PNG_B64 || MAIN_PNG_B64;
-      tag = '图三：主臂计算高度示意图';
-    } else {
-      src = './main.png';
-      fb = MAIN_PNG_B64;
-      tag = '图一：主臂工况示意图';
-    }
-  } else {
+  if (boom === 'jib') {
     if (isHeight) {
       src = './jib1.png';
-      fb = JIB1_PNG_B64 || JIB_PNG_B64;
+      fallback = JIB1_PNG_B64 || JIB_PNG_B64;
       tag = '图四：固定副臂计算高度示意图';
     } else {
       src = './jib.png';
-      fb = JIB_PNG_B64;
+      fallback = JIB_PNG_B64;
       tag = '图二：固定副臂工况示意图';
+    }
+  } else {
+    if (isHeight) {
+      src = './main1.png';
+      fallback = MAIN1_PNG_B64 || MAIN_PNG_B64;
+      tag = '图三：主臂计算高度示意图';
+    } else {
+      src = './main.png';
+      fallback = MAIN_PNG_B64;
+      tag = '图一：主臂工况示意图';
     }
   }
 
-  setDiagram(src, fb);
+  setDiagram(src, fallback);
   $('diagramTag').textContent = tag;
 }
 
@@ -383,9 +431,9 @@ function buildFields() {
     keys.push('D', 'L', 'H');
   } else {
     if (heightSub === 'knownHR') {
-      keys.push('D', 'H');
+      keys.push('A', 'H');
     } else {
-      keys.push('D', 'L');
+      keys.push('A', 'L');
     }
   }
 
@@ -681,13 +729,14 @@ function calcCapacity() {
 
 function validateMain(calc) {
   const { boom, heightSub } = getMode();
-  const req = ['X', 'Y', 'D'];
+  const req = ['X', 'Y'];
 
   if (calc === 'length') {
-    req.push('C', 'H');
+    req.push('D', 'C', 'H');
   } else if (calc === 'radius') {
-    req.push('L', 'H');
+    req.push('D', 'L', 'H');
   } else {
+    req.push('A');
     if (heightSub === 'knownHR') {
       req.push('H');
     } else {
@@ -760,84 +809,97 @@ function buildMainResult(calc, r, X, Y, D, H, boom, F, beta) {
   return list;
 }
 
-function calcHeightKnownLR(X, Y, D, L, boom, F, br) {
-  const R = X + D;
+function calcHeightKnownLR(X, Y, A, L, boom, F, br) {
+  const R = X + A;
+
+  if (!Number.isFinite(R) || R <= EPS || !Number.isFinite(L) || L <= EPS) {
+    return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L, R, clamped: false, invalid: true };
+  }
+
   const { Leff, phi } = equivalentBoom(L, boom, F, br);
+
+  if (!Number.isFinite(Leff) || Leff <= EPS || R > Leff + 1e-8) {
+    return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L, R, clamped: false, invalid: true };
+  }
+
   const alphaRad = phi + safeAcos(safeDiv(R, Leff));
   const c = clampAlpha(alphaRad);
+
   if (c.invalid) {
     return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L, R, clamped: false, invalid: true };
   }
-  const a = c.alphaRad;
 
+  const a = c.alphaRad;
   const { projH } = boomProjection(a, boom, F, br);
   const Htot = Y + L * Math.sin(a) + projH;
+
   return { alphaRad: a, alphaDeg: deg(a), Htot, L, R, clamped: c.clamped, invalid: false };
 }
 
-function calcHeightKnownHR(X, Y, D, Htarget, boom, F, br) {
-  const R = X + D;
+function calcHeightKnownHR(X, Y, A, Htarget, boom, F, br) {
+  const R = X + A;
+  const hDiff = Htarget - Y;
 
-  if (boom === 'main' || !Number.isFinite(F) || !Number.isFinite(br)) {
-    const hDiff = Htarget - Y;
-    if (!Number.isFinite(hDiff) || hDiff <= EPS) {
-      return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
-    }
-    const alphaRaw = Math.atan2(hDiff, R);
-    const c = clampAlpha(alphaRaw);
-    if (c.invalid) {
-      return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
-    }
-    const a = c.alphaRad;
-    const L = safeDiv(R, Math.cos(a));
-    const Htot = Y + L * Math.sin(a);
-    return { alphaRad: a, alphaDeg: deg(a), Htot, L, R, clamped: c.clamped, invalid: false };
+  if (!Number.isFinite(R) || !Number.isFinite(hDiff) || R <= EPS || hDiff <= EPS) {
+    return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
   }
 
-  const { Leff, phi } = equivalentBoom(1, boom, F, br);
-  const hDiff = Htarget - Y;
   const dist = Math.hypot(R, hDiff);
   if (!Number.isFinite(dist) || dist <= EPS) {
     return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
   }
 
   const theta = Math.atan2(hDiff, R);
-  const gamma = safeAcos(safeDiv(dist, Leff));
-  let alphaRaw = theta - gamma;
-  if (!Number.isFinite(alphaRaw)) {
+  const fSinB = (boom === 'jib' && Number.isFinite(F) && Number.isFinite(br))
+    ? F * Math.sin(br)
+    : 0;
+
+  const ratio = fSinB / dist;
+  if (!Number.isFinite(ratio) || Math.abs(ratio) > 1) {
     return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
   }
 
+  const alphaRaw = theta + Math.asin(clamp(ratio, -1, 1));
   const c = clampAlpha(alphaRaw);
+
   if (c.invalid) {
     return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
   }
-  const a = c.alphaRad;
 
-  const proj = boomProjection(a, boom, F, br);
-  const L = safeDiv(R - proj.projR, Math.cos(a));
-  const Htot = Y + L * Math.sin(a) + proj.projH;
+  const a = c.alphaRad;
+  const { projR, projH } = boomProjection(a, boom, F, br);
+  const L = safeDiv(R - projR, Math.cos(a));
+
+  if (!Number.isFinite(L) || L <= EPS) {
+    return { alphaRad: NaN, alphaDeg: NaN, Htot: NaN, L: NaN, R, clamped: false, invalid: true };
+  }
+
+  const Htot = Y + L * Math.sin(a) + projH;
+
   return { alphaRad: a, alphaDeg: deg(a), Htot, L, R, clamped: c.clamped, invalid: false };
 }
 
 function calcCommon(calc) {
   try {
     const { boom, heightSub } = getMode();
-    const X = safeNum(state.X), Y = safeNum(state.Y), D = safeNum(state.D);
+    const X = safeNum(state.X), Y = safeNum(state.Y);
     const F = safeNum(state.F, 0), beta = safeNum(state.beta, 0);
     const br = rad(Number.isFinite(beta) ? beta : 0);
-    const margin = state.marginChecked ? safeNum(state.margin, 0) : 0;
 
     if (calc === 'height') {
+      const A = safeNum(state.A);
+
       if (heightSub === 'knownHR') {
         const Htarget = safeNum(state.H);
-        if (![X, Y, D, Htarget].every(Number.isFinite)) {
+        if (![X, Y, A, Htarget].every(Number.isFinite)) {
           return { main: renderEmptyMain('height', heightSub), extra: [], clamped: false, invalid: false };
         }
-        const r = calcHeightKnownHR(X, Y, D, Htarget, boom, F, br);
+
+        const r = calcHeightKnownHR(X, Y, A, Htarget, boom, F, br);
         if (r.invalid) {
           return { main: renderEmptyMain('height', heightSub), extra: [], clamped: false, invalid: true };
         }
+
         return {
           main: [
             ['L:吊臂长度', fmt(r.L, '米')],
@@ -851,13 +913,15 @@ function calcCommon(calc) {
       }
 
       const L = safeNum(state.L);
-      if (![X, Y, D, L].every(Number.isFinite) || L <= EPS) {
+      if (![X, Y, A, L].every(Number.isFinite) || L <= EPS) {
         return { main: renderEmptyMain('height', heightSub), extra: [], clamped: false, invalid: false };
       }
-      const r = calcHeightKnownLR(X, Y, D, L, boom, F, br);
+
+      const r = calcHeightKnownLR(X, Y, A, L, boom, F, br);
       if (r.invalid) {
         return { main: renderEmptyMain('height', heightSub), extra: [], clamped: false, invalid: true };
       }
+
       return {
         main: [
           ['H:总起升高度', fmt(r.Htot, '米')],
@@ -870,7 +934,9 @@ function calcCommon(calc) {
       };
     }
 
-    const H = safeNum(state.H);
+    const D = safeNum(state.D), H = safeNum(state.H);
+    const margin = state.marginChecked ? safeNum(state.margin, 0) : 0;
+
     if (![X, Y, D, H, margin].every(Number.isFinite)) {
       return { main: renderEmptyMain(calc, heightSub), extra: [], clamped: false, invalid: false };
     }
@@ -879,7 +945,9 @@ function calcCommon(calc) {
     if (sol.invalid) {
       return { main: renderEmptyMain(calc, heightSub), extra: [], clamped: false, invalid: true };
     }
+
     const r = solveByAlpha(sol.alphaRad, sol.alphaDeg, X, Y, D, H, boom, F, br, calc);
+
     return {
       main: buildMainResult(calc, r, X, Y, D, H, boom, F, beta),
       extra: calcExtras(r.alphaRad, r.LA),
@@ -915,20 +983,19 @@ function calculate() {
   const warn = $('warnBox');
   try {
     saveInputs();
-    const { calc, heightSub } = getMode();
+    const { calc } = getMode();
 
     if (!validateMain(calc)) {
-      warn.textContent = '请填写完整数据';
-      warn.classList.remove('danger');
-      warn.classList.add('show');
+      showToast('参数不全，无法进行计算，请补全参数。');
+      warn.classList.remove('show', 'danger');
       return;
     }
 
     const result = calcCommon(calc);
 
     if (result.invalid) {
-      warn.textContent = '当前参数下不可达，请检查输入数据';
-      warn.classList.add('danger', 'show');
+      showToast('当前参数下不可达，请检查输入数据');
+      warn.classList.remove('show', 'danger');
       renderEmptyResults();
       $('capacityWrap').style.display = 'none';
       return;
@@ -957,8 +1024,7 @@ function calculate() {
       warn.classList.remove('show', 'danger');
     }
   } catch {
-    warn.textContent = '计算异常，请检查输入数据';
-    warn.classList.add('danger', 'show');
+    showToast('计算异常，请检查输入数据');
     renderEmptyResults();
     $('capacityWrap').style.display = 'none';
   }
