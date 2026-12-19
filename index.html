@@ -316,7 +316,7 @@ const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 const DEFAULT_STATE = {
   X: '2', Y: '3', A: '',
-  D: '', C: '', H: '',
+  D: '', C: '', H: '', Htot: '',
   marginChecked: false, margin: '',
   L: '', F: '', beta: '',
   ropeLen: '', loadWidth: '', loadHeight: '', hookG: '3',
@@ -333,7 +333,8 @@ const FIELD_DEFS = {
   A: { label: '作业半径', unit: '米' },
   D: { label: '回转中心到障碍物距离', unit: '米' },
   C: { label: '跨障碍物距离', unit: '米' },
-  H: { label: '总起升高度', unit: '米' },
+  H: { label: '障碍物高度', unit: '米' },
+  Htot: { label: '总起升高度', unit: '米' },
   L: { label: '吊臂长度', unit: '米' },
   F: { label: '副臂长度', unit: '米' },
   beta: { label: '副臂安装角度', unit: '°' },
@@ -402,7 +403,10 @@ function updateDiagram() {
 function fieldHTML(key, value) {
   const d = FIELD_DEFS[key];
   const id = INPUT_ID(key);
-  const displayKey = key === 'hookG' ? 'G' : key === 'beta' ? 'β' : key;
+  const displayKey =
+    key === 'hookG' ? 'G' :
+    key === 'beta' ? 'β' :
+    key === 'Htot' ? 'H' : key;
   return `<div class="field">
     <label for="${id}">${displayKey}:${d.label}</label>
     <div class="input-wrap">
@@ -431,7 +435,7 @@ function buildFields() {
     keys.push('D', 'L', 'H');
   } else {
     if (heightSub === 'knownHR') {
-      keys.push('A', 'H');
+      keys.push('A', 'Htot');
     } else {
       keys.push('A', 'L');
     }
@@ -738,7 +742,7 @@ function validateMain(calc) {
   } else {
     req.push('A');
     if (heightSub === 'knownHR') {
-      req.push('H');
+      req.push('Htot');
     } else {
       req.push('L');
     }
@@ -755,8 +759,8 @@ function validateMain(calc) {
     return false;
   }
 
-  const H = safeNum(state.H);
-  if (calc === 'height' && heightSub === 'knownHR' && (!Number.isFinite(H) || H <= EPS)) {
+  const Htot = safeNum(state.Htot);
+  if (calc === 'height' && heightSub === 'knownHR' && (!Number.isFinite(Htot) || Htot <= EPS)) {
     return false;
   }
 
@@ -890,7 +894,7 @@ function calcCommon(calc) {
       const A = safeNum(state.A);
 
       if (heightSub === 'knownHR') {
-        const Htarget = safeNum(state.H);
+        const Htarget = safeNum(state.Htot);
         if (![X, Y, A, Htarget].every(Number.isFinite)) {
           return { main: renderEmptyMain('height', heightSub), extra: [], clamped: false, invalid: false };
         }
