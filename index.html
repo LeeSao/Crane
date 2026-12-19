@@ -138,7 +138,7 @@
   .collapse-head .title { color: #1f6fff; font-weight: 600; font-size: 13px; }
   .collapse-head .arrow {
     font-size: 12px; color: #1f6fff;
-    transition: transform .2s ease;
+    transition: transform .2 ease;
   }
   .collapse-head.collapsed .arrow { transform: rotate(-90deg); }
 
@@ -205,7 +205,6 @@
   <div class="left">
     <div class="diagram-box card" style="margin-bottom:12px">
       <img id="diagramImg" alt="工况示意图">
-      <div class="diagram-tag" id="diagramTag">图一：主臂工况示意图</div>
     </div>
 
     <div class="result card" style="margin-bottom:0">
@@ -372,32 +371,27 @@ function updateDiagram() {
   const { boom, calc } = getMode();
   const isHeight = calc === 'height';
 
-  let src, fallback, tag;
+  let src, fallback;
 
   if (boom === 'jib') {
     if (isHeight) {
       src = './jib1.png';
       fallback = JIB1_PNG_B64 || JIB_PNG_B64;
-      tag = '图四：固定副臂计算高度示意图';
     } else {
       src = './jib.png';
       fallback = JIB_PNG_B64;
-      tag = '图二：固定副臂工况示意图';
     }
   } else {
     if (isHeight) {
       src = './main1.png';
       fallback = MAIN1_PNG_B64 || MAIN_PNG_B64;
-      tag = '图三：主臂计算高度示意图';
     } else {
       src = './main.png';
       fallback = MAIN_PNG_B64;
-      tag = '图一：主臂工况示意图';
     }
   }
 
   setDiagram(src, fallback);
-  $('diagramTag').textContent = tag;
 }
 
 function fieldHTML(key, value) {
@@ -592,8 +586,8 @@ function mainEmptyLabels(calc, heightSub) {
 }
 
 function renderEmptyMain(calc, heightSub) {
-  return mainEmptyLabels(calc, heightSub).map(s => {
-    const [k, u] = s.split('|');
+  return mainEmptyLabels(calc, heightSub).map( => {
+    const [k, u] = .split('|');
     return [k, `-- ${u}`];
   });
 }
@@ -1066,3 +1060,4 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
+<!-- （注：内容由AI生成） -->
