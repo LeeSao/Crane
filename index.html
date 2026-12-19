@@ -138,7 +138,7 @@
   .collapse-head .title { color: #1f6fff; font-weight: 600; font-size: 13px; }
   .collapse-head .arrow {
     font-size: 12px; color: #1f6fff;
-    transition: transform .2 ease;
+    transition: transform .2s ease;
   }
   .collapse-head.collapsed .arrow { transform: rotate(-90deg); }
 
@@ -586,8 +586,8 @@ function mainEmptyLabels(calc, heightSub) {
 }
 
 function renderEmptyMain(calc, heightSub) {
-  return mainEmptyLabels(calc, heightSub).map( => {
-    const [k, u] = .split('|');
+  return mainEmptyLabels(calc, heightSub).map(s => {
+    const [k, u] = s.split('|');
     return [k, `-- ${u}`];
   });
 }
@@ -1060,4 +1060,3 @@ if ('serviceWorker' in navigator) {
 </script>
 </body>
 </html>
-<!-- （注：内容由AI生成） -->
