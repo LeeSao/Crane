@@ -5,7 +5,9 @@ on:
     branches: [ main ]
     paths:
       - 'main.png'
+      - 'main1.png'
       - 'jib.png'
+      - 'jib1.png'
       - 'build.js'
       - 'sw.js'
       - 'index.html'
