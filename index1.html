@@ -397,10 +397,12 @@ function updateDiagram() {
 function fieldHTML(key, value) {
   const d = FIELD_DEFS[key];
   const id = INPUT_ID(key);
+  const { calc } = getMode();
   const displayKey =
     key === 'hookG' ? 'G' :
     key === 'beta' ? 'β' :
-    key === 'Htot' ? 'H' : key;
+    key === 'Htot' ? 'H' :
+    (key === 'A' && calc === 'height') ? 'D' : key;
   return `<div class="field">
     <label for="${id}">${displayKey}:${d.label}</label>
     <div class="input-wrap">
