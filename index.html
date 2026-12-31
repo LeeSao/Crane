@@ -55,6 +55,7 @@
   .result { background: #eef5ff; border-radius: 10px; padding: 12px; }
   .result h3 { margin: 0 0 10px; font-size: 15px; color: #1f6fff; }
   .res-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 13px; }
+  .res-item { min-width: 0; line-height: 1.4; }
   .res-item b { color: #1f6fff; font-size: 15px; margin-left: 4px; word-break: break-all; }
   .res-item.critical b { color: #d25a00; }
   .res-item.danger b { color: #d90000; }
@@ -151,6 +152,32 @@
   }
   .collapse-body.hidden { display: none; }
 
+  /* # （附加参数结果排版调整：与“计算结果”保持完全一致的两列网格排版） */
+  #extraBody {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  #resultsExtra {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 14px;
+    font-size: 13px;
+  }
+  #resultsExtra .res-item {
+    display: block;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    line-height: 1.4;
+  }
+  #resultsExtra .res-item b {
+    margin-left: 4px;
+    font-size: 15px;
+    word-break: break-all;
+  }
+
   /* 图三风格 Toast */
   .toast {
     position: fixed;
@@ -213,11 +240,11 @@
 
       <div id="resultsExtraWrap">
         <div class="result-divider"></div>
-        <div class="collapse-head collapsed" data-extra-toggle>
+        <div class="collapse-head" data-extra-toggle>
           <span class="title">附加参数结果</span>
           <span class="arrow">▼</span>
         </div>
-        <div id="extraBody" class="collapse-body hidden">
+        <div id="extraBody" class="collapse-body">
           <div class="res-grid" id="resultsExtra"></div>
         </div>
       </div>
@@ -318,13 +345,14 @@ const DEFAULT_STATE = {
   D: '', C: '', H: '', Htot: '',
   marginChecked: false, margin: '',
   L: '', F: '', beta: '',
-  ropeLen: '', loadWidth: '', loadHeight: '', hookG: '3',
+  ropeLen: '', loadLength: '', loadWidth: '', loadHeight: '', hookG: '3',
   ratedCapacity: '', loadWeight: '', riggingWeight: '',
   dynFactor: '1.1'
 };
 
 let state = { ...DEFAULT_STATE };
-const collapseState = { extra: true, capacity: true };
+// # （附加参数默认展开，与图二展示一致）
+const collapseState = { extra: false, capacity: true };
 
 const FIELD_DEFS = {
   X: { label: '主臂铰轴到回转中心距离', unit: '米' },
@@ -338,7 +366,8 @@ const FIELD_DEFS = {
   F: { label: '副臂长度', unit: '米' },
   beta: { label: '副臂安装角度', unit: '°' },
   ropeLen: { label: '钢丝绳长度', unit: '米' },
-  loadWidth: { label: '吊物平面长度', unit: '米' },
+  loadLength: { label: '吊物长度', unit: '米' },
+  loadWidth: { label: '吊物宽度', unit: '米' },
   loadHeight: { label: '吊物高度', unit: '米' },
   hookG: { label: '吊钩高度', unit: '米' },
   dynFactor: { label: '动力系数', unit: '' },
@@ -457,7 +486,7 @@ function buildFields() {
 
   html += collapseHeadHTML('extra', '附加参数');
   html += `<div class="collapse-body ${collapseState.extra ? 'hidden' : ''}" data-body="extra">`;
-  ['ropeLen', 'loadWidth', 'loadHeight', 'hookG'].forEach(k => { html += fieldHTML(k, state[k]); });
+  ['ropeLen', 'loadLength', 'loadWidth', 'loadHeight', 'hookG'].forEach(k => { html += fieldHTML(k, state[k]); });
   html += `</div>`;
 
   html += collapseHeadHTML('capacity', '起重量校核（可选，查负载表后填入）');
@@ -562,8 +591,10 @@ function resetInputs() {
 }
 
 const allExtrasFilled = () =>
-  ['ropeLen', 'loadWidth', 'loadHeight', 'hookG'].every(k => Number.isFinite(safeNum(state[k])));
+  ['ropeLen', 'loadLength', 'loadWidth', 'loadHeight', 'hookG']
+    .every(k => Number.isFinite(safeNum(state[k])));
 
+// # （附加参数空状态列表，标签与图二一致）
 const EMPTY_EXTRA = [
   ['LB:最小安全活动距离', '--'],
   ['LC:吊钩至吊物底部垂直高度', '--'],
@@ -635,53 +666,173 @@ function equivalentBoom(L, boom, F, br) {
   return { Leff: Math.hypot(x, y), phi: Math.atan2(y, x) };
 }
 
+/**
+ * A1：最远作业半径（i=0）
+ */
 function appendA1IfNeeded(mainList, X, Y, D, H, L, boom, F, beta, alphaRad) {
   if (!state.marginChecked || !Number.isFinite(L) || L <= EPS) return mainList;
 
-  const L1 = Math.hypot(X + D, H - Y);
+  const dx = X + D;
+  const dy = H - Y;
+  const L1 = Math.hypot(dx, dy);
   if (!Number.isFinite(L1) || L1 < EPS) return mainList;
 
-  let A1 = L * (X + D) / L1;
+  const phi = Math.atan2(dy, dx);
+  const c0 = clampAlpha(phi);
+  if (c0.invalid) return mainList;
 
-  if (boom === 'jib') {
-    const br = rad(Number.isFinite(beta) ? beta : 0);
-    const cosAminusB = Number.isFinite(alphaRad) ? Math.cos(alphaRad - br) : Math.cos(br);
-    A1 += cosAminusB * F;
+  const alpha0 = c0.alphaRad;
+
+  let R1 = L * Math.cos(alpha0);
+  if (boom === 'jib' && Number.isFinite(F) && Number.isFinite(beta)) {
+    const br = rad(beta);
+    R1 += F * Math.cos(alpha0 - br);
   }
 
-  mainList.push(['A1:最远跨距(i=0)', fmt(A1, '米')]);
+  const A1 = R1 - X;
+  mainList.push(['A1:最远作业半径', fmt(A1, '米')]);
   return mainList;
 }
 
-function calcExtras(alphaRad, LA) {
+/**
+ * # （附加参数计算：按最新主臂/副臂分支公式计算LB、LC、LD、B）
+ */
+function calcExtras(alphaRad, LA, boom, F, beta) {
+  // # （检查附加参数是否齐全，且主臂角度、LA有效）
   if (!allExtrasFilled() || !Number.isFinite(alphaRad) || !Number.isFinite(LA)) {
     return EMPTY_EXTRA.map(([k]) => [k, '--']);
   }
 
+  // # （读取钢丝绳长度、吊物长宽高、吊钩高度G）
   const ropeLen = safeNum(state.ropeLen);
+  const loadLength = safeNum(state.loadLength);
   const loadWidth = safeNum(state.loadWidth);
   const loadHeight = safeNum(state.loadHeight);
   const hookG = safeNum(state.hookG);
-  const halfEdge = loadWidth * 0.3;
 
+  if (![ropeLen, loadLength, loadWidth, loadHeight, hookG].every(Number.isFinite)) {
+    return EMPTY_EXTRA.map(([k]) => [k, '--']);
+  }
+
+  // # （计算吊物对角中心点距离 R_diag = √(吊物长度² + 吊物宽度²) / 2）
+  const R_diag = Math.hypot(loadLength, loadWidth) / 2;
+  if (!Number.isFinite(R_diag) || R_diag < 0) {
+    return EMPTY_EXTRA.map(([k]) => [k, '--']);
+  }
+
+  // # （计算钢丝绳夹角 γ = asin(R_diag / 钢丝绳长度)）
   let gammaRad = 0;
   if (ropeLen > EPS) {
-    gammaRad = safeAsin(halfEdge / ropeLen);
+    gammaRad = safeAsin(clamp(R_diag / ropeLen, -1, 1));
     if (!Number.isFinite(gammaRad)) gammaRad = 0;
   }
-  const adjacent = ropeLen * Math.cos(gammaRad);
 
-  const tanA = Math.tan(alphaRad);
-  const LBraw = Number.isFinite(tanA) ? tanA * (loadWidth / 2) - hookG : NaN;
-  const LC = hookG + adjacent + loadHeight;
-  const LD = LA - LBraw - LC;
-  const B = Number.isFinite(tanA) && tanA > EPS ? Math.max(0, safeDiv(LD, tanA)) : NaN;
+  // # （LC = cos(γ) * 钢丝绳长度，即钢丝绳垂直投影高度）
+  const LC = Math.cos(gammaRad) * ropeLen;
 
-  const ropeAt30 = Number.isFinite(loadWidth) ? safeDiv(halfEdge, Math.sin(rad(30))) : NaN;
-  const ropeAt45 = Number.isFinite(loadWidth) ? safeDiv(halfEdge, Math.sin(rad(45))) : NaN;
+  // # （理论钢丝绳长度 γ=30° 与 γ=45°）
+  const ropeAt30 = safeDiv(R_diag, Math.sin(rad(30)));
+  const ropeAt45 = safeDiv(R_diag, Math.sin(rad(45)));
+
+  let LB = 0;
+  let B = 0;
+
+  if (boom === 'main') {
+    // # （主臂工况：使用主臂角度 α）
+    const tanAlpha = Math.tan(alphaRad);
+    if (!Number.isFinite(tanAlpha) || tanAlpha <= EPS) {
+      return [
+        ['LB:最小安全活动距离', '--'],
+        ['LC:吊钩至吊物底部垂直高度', fmt(LC, '米')],
+        ['LD:吊物至障碍物顶最大值', '--'],
+        ['γ:钢丝绳夹角', fmt(deg(gammaRad), '°')],
+        ['理论钢丝绳长度(γ=30°)', fmt(ropeAt30, '米')],
+        ['理论钢丝绳长度(γ=45°)', fmt(ropeAt45, '米')],
+        ['B:吊物与吊臂水平距离', '--']
+      ];
+    }
+
+    // # （按B=0先算 LB = tan(α)*R_diag - G - LC）
+    const LB_raw = tanAlpha * R_diag - hookG - LC;
+
+    if (LB_raw > 0) {
+      // # （LB>0：B=0，LB正常显示）
+      B = 0;
+      LB = LB_raw;
+    } else {
+      // # （LB≤0：令LB=0，反算 B = (G+LC)/tan(α) - R_diag）
+      LB = 0;
+      B = Math.max(0, (hookG + LC) / tanAlpha - R_diag);
+    }
+  } else {
+    // # （副臂工况：先计算 sin(α-β)*F 垂直高度）
+    const betaNum = safeNum(beta, 0);
+    const fNum = safeNum(F, 0);
+    if (!Number.isFinite(betaNum) || !Number.isFinite(fNum)) {
+      return EMPTY_EXTRA.map(([k]) => [k, '--']);
+    }
+
+    const betaRad = rad(betaNum);
+    const jibVert = Math.sin(alphaRad - betaRad) * fNum; // # sin(α-β)*F
+
+    if (jibVert <= (hookG + LC)) {
+      // # （若 sin(α-β)*F ≤ (G+LC)：则LB≤0，角度减去β，用α-β代入）
+      const theta = alphaRad - betaRad;
+      const tanTheta = Math.tan(theta);
+
+      if (!Number.isFinite(tanTheta) || tanTheta <= EPS) {
+        return [
+          ['LB:最小安全活动距离', '--'],
+          ['LC:吊钩至吊物底部垂直高度', fmt(LC, '米')],
+          ['LD:吊物至障碍物顶最大值', '--'],
+          ['γ:钢丝绳夹角', fmt(deg(gammaRad), '°')],
+          ['理论钢丝绳长度(γ=30°)', fmt(ropeAt30, '米')],
+          ['理论钢丝绳长度(γ=45°)', fmt(ropeAt45, '米')],
+          ['B:吊物与吊臂水平距离', '--']
+        ];
+      }
+
+      // # （按LB≤0处理：令LB=0，反算 B = (G+LC)/tan(α-β) - R_diag）
+      LB = 0;
+      B = Math.max(0, (hookG + LC) / tanTheta - R_diag);
+    } else {
+      // # （反之 sin(α-β)*F > (G+LC)：参考臂架从副臂变成主臂）
+      // # （角度用主臂α；吊物从副臂到主臂水平距离变化为 F*cos(α-β)）
+      const R_eff = R_diag + fNum * Math.cos(alphaRad - betaRad);
+      const tanAlpha = Math.tan(alphaRad);
+
+      if (!Number.isFinite(tanAlpha) || tanAlpha <= EPS) {
+        return [
+          ['LB:最小安全活动距离', '--'],
+          ['LC:吊钩至吊物底部垂直高度', fmt(LC, '米')],
+          ['LD:吊物至障碍物顶最大值', '--'],
+          ['γ:钢丝绳夹角', fmt(deg(gammaRad), '°')],
+          ['理论钢丝绳长度(γ=30°)', fmt(ropeAt30, '米')],
+          ['理论钢丝绳长度(γ=45°)', fmt(ropeAt45, '米')],
+          ['B:吊物与吊臂水平距离', '--']
+        ];
+      }
+
+      // # （按B=0先算 LB = tan(α)*R_eff - G - LC）
+      const LB_raw = tanAlpha * R_eff - hookG - LC;
+
+      if (LB_raw > 0) {
+        // # （LB>0：B=0，LB正常显示）
+        B = 0;
+        LB = LB_raw;
+      } else {
+        // # （LB≤0：令LB=0，反算 B = (G+LC)/tan(α) - R_eff）
+        LB = 0;
+        B = Math.max(0, (hookG + LC) / tanAlpha - R_eff);
+      }
+    }
+  }
+
+  // # （LD = LA - LB - G - LC - 吊物高度）
+  const LD = LA - LB - hookG - LC - loadHeight;
 
   return [
-    ['LB:最小安全活动距离', fmt(LBraw, '米')],
+    ['LB:最小安全活动距离', fmt(LB, '米')],
     ['LC:吊钩至吊物底部垂直高度', fmt(LC, '米')],
     ['LD:吊物至障碍物顶最大值', fmt(LD, '米')],
     ['γ:钢丝绳夹角', fmt(deg(gammaRad), '°')],
@@ -802,7 +953,7 @@ function buildMainResult(calc, r, X, Y, D, H, boom, F, beta) {
     list.push(['C:跨障碍物距离', fmt(r.C, '米')]);
     list.push(['LA:臂头到障碍物顶面距离', fmt(r.LA, '米')]);
     list.push(['LH:总起升高度', fmt(r.LH, '米')]);
-    list.push(['A:作业半径', fmt(Number.isFinite(r.C) ? (X + D + r.C) - X : NaN, '米')]);
+    list.push(['A:作业半径', fmt(Number.isFinite(r.R) ? r.R - X : NaN, '米')]);
   }
 
   appendA1IfNeeded(list, X, Y, D, H, r.L, boom, F, beta, r.alphaRad);
@@ -906,7 +1057,8 @@ function calcCommon(calc) {
             ['α:主臂角度', fmt(r.alphaDeg, '°')],
             ['A:作业半径', fmt(Number.isFinite(r.R) ? r.R - X : NaN, '米')]
           ],
-          extra: calcExtras(r.alphaRad, r.Htot),
+          // # （高度工况传入总起升高度作为参考LA，并按主/副臂分支计算附加参数）
+          extra: calcExtras(r.alphaRad, r.Htot, boom, F, beta),
           clamped: r.clamped,
           invalid: false
         };
@@ -928,7 +1080,7 @@ function calcCommon(calc) {
           ['α:主臂角度', fmt(r.alphaDeg, '°')],
           ['A:作业半径', fmt(Number.isFinite(r.R) ? r.R - X : NaN, '米')]
         ],
-        extra: calcExtras(r.alphaRad, r.Htot),
+        extra: calcExtras(r.alphaRad, r.Htot, boom, F, beta),
         clamped: r.clamped,
         invalid: false
       };
@@ -950,7 +1102,8 @@ function calcCommon(calc) {
 
     return {
       main: buildMainResult(calc, r, X, Y, D, H, boom, F, beta),
-      extra: calcExtras(r.alphaRad, r.LA),
+      // # （传入主臂角度、LA、工况类型及副臂参数，执行最新LB/LC/LD/B公式）
+      extra: calcExtras(r.alphaRad, r.LA, boom, F, beta),
       clamped: sol.clamped,
       invalid: false
     };
